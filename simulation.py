@@ -79,7 +79,6 @@ class OvenSimulation:
             return Dashboard(Reading("Disconnected", reading.temperature), self.profile, stale=True,
                              detail="Showing the last chamber reading.")
         detail = {
-            "Heating": "Hold timer starts at target.",
             "Cooling": "Heater target cleared.",
             "Fault": "Fan feedback lost.",
         }.get(reading.phase, "")

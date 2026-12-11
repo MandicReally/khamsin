@@ -14,6 +14,8 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from moonraker import MoonrakerOven, Settings
 from oven_state import clock_time
+from readout import HoldBar, SegmentReadout
+from segments import bar_weights
 from simulation import SCENES, OvenSimulation
 
 OFFLINE_PHASES = {"Disconnected", "Access denied"}
@@ -131,11 +133,8 @@ class OvenWindow(Gtk.ApplicationWindow):
 
     def make_dashboard(self):
         dashboard = box(vertical=True, style="page")
-        self.cards = box(style="cards")
-        self.cards.set_vexpand(True)
-        self.cards.append(self.make_chamber())
-        self.cards.append(self.make_cycle())
-        dashboard.append(self.cards)
+        dashboard.append(self.make_chamber())
+        dashboard.append(self.make_job())
 
         actions = box(style="actions")
         self.pick = button("", self.show_profiles, "action")
@@ -165,85 +164,82 @@ class OvenWindow(Gtk.ApplicationWindow):
         return dashboard
 
     def make_chamber(self):
-        self.chamber = box(vertical=True, style="card")
+        self.chamber = box(spacing=12, style="card")
         self.chamber.add_css_class("chamber")
-        # The CSS min-width fits three digits, so the card keeps its width as the reading changes.
+        self.chamber.set_vexpand(True)
+        self.readout = SegmentReadout()
+        self.chamber.append(self.readout)
+
+        side = box(vertical=True, spacing=4)
+        side.set_halign(Gtk.Align.END)
         heading = box(spacing=8)
-        title = self.oven.settings.temperature_label if self.live else "Chamber temperature"
-        caption = label(title, "caption")
-        caption.set_ellipsize(Pango.EllipsizeMode.END)
-        caption.set_hexpand(True)
-        heading.append(caption)
+        heading.set_halign(Gtk.Align.END)
+        title = self.oven.settings.temperature_label if self.live else "Chamber"
+        heading.append(label(title, "caption"))
         self.stale = label("STALE", "stale")
         heading.append(self.stale)
-        self.chamber.append(heading)
-
-        reading = box(spacing=7)
-        reading.set_valign(Gtk.Align.CENTER)
-        reading.set_vexpand(True)
-        self.temperature = label(style="temperature")
-        reading.append(self.temperature)
-        unit = label("°C", "unit")
-        unit.set_valign(Gtk.Align.START)
-        reading.append(unit)
-        self.chamber.append(reading)
-
-        row = box(spacing=12, style="target-row")
+        side.append(heading)
+        spacer = box()
+        spacer.set_vexpand(True)
+        side.append(spacer)
         target = label("Target", "caption")
-        target.set_hexpand(True)
-        row.append(target)
+        target.set_halign(Gtk.Align.END)
+        side.append(target)
         self.target = label(style="target")
-        row.append(self.target)
-        self.chamber.append(row)
+        self.target.set_halign(Gtk.Align.END)
+        side.append(self.target)
+        self.chamber.append(side)
         return self.chamber
 
-    def make_cycle(self):
-        self.cycle = box(vertical=True, style="card")
-        self.cycle.add_css_class("cycle")
-        self.cycle.set_hexpand(True)
-        self.cycle.append(label("Cycle phase", "caption"))
-        self.phase = label(style="phase")
-        self.phase.set_ellipsize(Pango.EllipsizeMode.END)
-        self.cycle.append(self.phase)
-        profile = box(vertical=True, spacing=3, style="profile")
+    def make_job(self):
+        job = box(vertical=True, spacing=9, style="card")
+        job.add_css_class("job")
+        heading = box(spacing=12)
+        names = box(spacing=12)
+        names.set_hexpand(True)
         self.recipe = label(style="recipe")
         self.recipe.set_ellipsize(Pango.EllipsizeMode.END)
         self.recipe_summary = label(style="summary")
         self.recipe_summary.set_ellipsize(Pango.EllipsizeMode.END)
-        profile.append(self.recipe)
-        profile.append(self.recipe_summary)
-        self.cycle.append(profile)
-        spacer = box()
-        spacer.set_vexpand(True)
-        self.cycle.append(spacer)
+        self.recipe_summary.set_hexpand(True)
+        self.recipe_summary.set_valign(Gtk.Align.BASELINE)
+        self.recipe.set_valign(Gtk.Align.BASELINE)
+        names.append(self.recipe)
+        names.append(self.recipe_summary)
+        heading.append(names)
+        self.phase = label(style="phase")
+        self.phase.set_valign(Gtk.Align.BASELINE)
+        heading.append(self.phase)
+        job.append(heading)
 
-        self.detail = label(style="detail")
-        self.detail.set_wrap(True)
-        self.cycle.append(self.detail)
-        self.hold = box(vertical=True, spacing=7, style="hold")
-        timing = box(spacing=10)
-        self.stage = label(style="caption")
-        self.stage.set_hexpand(True)
-        self.percent = label(style="caption")
-        timing.append(self.stage)
-        timing.append(self.percent)
-        self.hold.append(timing)
-        self.bar = Gtk.ProgressBar()
-        self.hold.append(self.bar)
+        bar = Gtk.Overlay()
+        self.bar = HoldBar()
+        bar.set_child(self.bar)
+        self.bar_text = label(style="bar-text")
+        self.bar_text.set_halign(Gtk.Align.CENTER)
+        self.bar_text.set_valign(Gtk.Align.CENTER)
+        bar.add_overlay(self.bar_text)
+        job.append(bar)
+
+        footer = box(spacing=16, style="footer")
         self.remaining = label(style="remaining")
-        self.hold.append(self.remaining)
-        self.ends = label(style="summary")
-        self.ends.set_ellipsize(Pango.EllipsizeMode.END)
-        self.hold.append(self.ends)
-        self.cycle.append(self.hold)
-        return self.cycle
+        self.remaining.set_valign(Gtk.Align.BASELINE)
+        footer.append(self.remaining)
+        self.detail = label(style="detail")
+        self.detail.set_hexpand(True)
+        self.detail.set_xalign(1)
+        self.detail.set_ellipsize(Pango.EllipsizeMode.END)
+        self.detail.set_valign(Gtk.Align.BASELINE)
+        footer.append(self.detail)
+        job.append(footer)
+        return job
 
     def make_picker(self):
         picker = box(vertical=True, style="page")
         panel = box(vertical=True, style="card")
         panel.add_css_class("picker")
         panel.set_vexpand(True)
-        panel.append(label("Choose profile", "phase"))
+        panel.append(label("Choose profile", "picker-title"))
         choices = box(vertical=True, spacing=8)
         self.choices = []
         for profile in self.oven.profiles:
@@ -323,8 +319,6 @@ class OvenWindow(Gtk.ApplicationWindow):
             self.root.remove_css_class(self.layout)
         self.layout = layout
         self.root.add_css_class(layout)
-        orientation = Gtk.Orientation.VERTICAL if layout == "portrait" else Gtk.Orientation.HORIZONTAL
-        self.cards.set_orientation(orientation)
 
     def refresh(self):
         if self.get_width():
@@ -353,8 +347,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.phase.set_css_classes(["phase", phase_style])
         self.phase.set_label(phase)
         self.show_link(state)
-        self.temperature.set_label(str(reading.temperature) if reading.temperature is not None else "—")
-        self.chamber.set_css_classes(["card", "chamber"] + (["offline"] if state.stale else []))
+        self.readout.update(reading.temperature, state.stale)
         self.stale.set_visible(state.stale)
         target = reading.target
         if target is not None:
@@ -364,25 +357,15 @@ class OvenWindow(Gtk.ApplicationWindow):
             known = not state.stale and reading.temperature is not None
             self.target.set_label("Off" if known else "—")
         self.target.set_css_classes(["target"] if target is not None else ["target", "muted"])
-        self.recipe.set_label(profile.name if profile else "—")
+        self.recipe.set_label(profile.name if profile else "No profile")
         self.pick_name.set_label(profile.name if profile else "None")
-        if profile:
-            summary = profile_summary(profile) if phase in {"Idle", "Complete", "Stopped"} else profile.kind
-            self.recipe_summary.set_label(summary)
-        self.recipe_summary.set_visible(profile is not None)
-
-        self.detail.set_label(state.detail)
-        self.detail.set_visible(bool(state.detail))
         hold = reading.hold
-        self.hold.set_visible(hold is not None)
-        if hold:
-            self.stage.set_label(f"Hold {hold.stage} of {hold.stages}" if hold.stages > 1 else "Hold progress")
-            self.percent.set_label(f"{int(hold.fraction * 100)}%")
-            self.bar.set_fraction(hold.fraction)
-            self.remaining.set_label(f"{countdown(hold.seconds_left)} left")
-            ends = now + timedelta(seconds=hold.seconds_left)
-            self.ends.set_label(f"Ends ~{clock_time(ends)}")
-            self.ends.set_visible(hold.seconds_left > 0)
+        if profile and hold and hold.stages > 1:
+            summary = f"{profile.kind} · Hold {hold.stage} of {hold.stages}"
+        else:
+            summary = profile_summary(profile) if profile else ""
+        self.recipe_summary.set_label(summary)
+        self.show_progress(state, now)
 
         self.pick.set_sensitive(state.can_start)
         self.start.set_sensitive(state.can_start)
@@ -392,6 +375,39 @@ class OvenWindow(Gtk.ApplicationWindow):
         if not self.live:
             self.reconnect.set_visible(state.stale)
         return GLib.SOURCE_CONTINUE
+
+    def show_progress(self, state, now):
+        reading, profile = state.reading, state.profile
+        hold, planned = reading.hold, profile.holds if profile else ()
+        remaining, detail, bar_text, muted = "", state.detail, "", False
+        if hold:
+            weights = bar_weights([step.minutes for step in planned], hold.stages)
+            self.bar.update("progress", weights, hold.stage, hold.fraction)
+            remaining = f"{countdown(hold.seconds_left)} left"
+            if not detail:
+                ends = clock_time(now + timedelta(seconds=hold.seconds_left))
+                detail = f"{int(hold.fraction * 100)}% · Ends ~{ends}" if hold.seconds_left else "100%"
+        else:
+            if reading.phase == "Heating" and reading.target is not None:
+                self.bar.update("waiting")
+                bar_text = f"Hold timer starts at {reading.target} °C"
+            else:
+                self.bar.update("empty")
+            muted = True
+            if state.stale:
+                remaining = "—"
+            elif planned:
+                total = duration(sum(step.minutes for step in planned))
+                remaining = f"{total} hold" if len(planned) == 1 else f"{total} of holds"
+            if not detail and state.can_start:
+                detail = "Ready"
+        self.remaining.set_label(remaining)
+        self.remaining.set_css_classes(["remaining", "muted"] if muted else ["remaining"])
+        self.remaining.set_visible(bool(remaining))
+        self.detail.set_label(detail)
+        self.detail.set_visible(bool(detail))
+        self.bar_text.set_label(bar_text)
+        self.bar_text.set_visible(bool(bar_text))
 
     def show_link(self, state):
         phase = state.reading.phase

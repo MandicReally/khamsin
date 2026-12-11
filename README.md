@@ -10,7 +10,7 @@ From a Raspberry Pi OS desktop session, install GTK and the Python bindings, the
 
 ```sh
 sudo apt update
-sudo apt install python3-gi gir1.2-gtk-4.0
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
 /usr/bin/python3 oven_ui.py
 ```
 
@@ -60,4 +60,4 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the GTK screens, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+`oven_ui.py` builds the GTK screens, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
