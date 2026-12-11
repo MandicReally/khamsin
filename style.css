@@ -1,0 +1,139 @@
+.screen {
+    background: #10161c;
+    color: #f3f5f7;
+    font-family: "DejaVu Sans", "Segoe UI", sans-serif;
+}
+
+.screen { padding: 20px; }
+.header { margin-bottom: 12px; }
+.screen .title { font-size: 24px; font-weight: 700; }
+.page, .cards, .actions { border-spacing: 12px; }
+
+.card {
+    background: #19222b;
+    border: 1px solid #35424f;
+    border-radius: 12px;
+    padding: 18px;
+}
+
+.chamber { min-width: 330px; }
+.cycle { min-width: 250px; }
+.caption {
+    color: #b4c1cd;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+}
+
+.temperature {
+    font-family: "DejaVu Sans Mono", "Consolas", monospace;
+    font-size: 132px;
+    font-weight: 700;
+    letter-spacing: -6px;
+}
+
+.unit { color: #b4c1cd; font-size: 34px; font-weight: 600; }
+.target-row { border-top: 1px solid #35424f; padding-top: 9px; }
+.target { font-size: 29px; font-weight: 700; }
+.phase { font-size: 36px; font-weight: 700; padding-bottom: 8px; }
+.hot { color: #ffc375; }
+.cool { color: #87dbcc; }
+.alarm { color: #ff9c96; }
+.offline .temperature, .offline .unit { color: #a7b4c0; }
+.stale {
+    background: #44282b;
+    border-radius: 5px;
+    color: #ffada7;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 6px;
+}
+
+.profile { border-top: 1px solid #35424f; padding-top: 12px; }
+.recipe { font-size: 23px; font-weight: 700; }
+.summary, .detail { color: #b4c1cd; font-size: 16px; }
+.detail { padding-top: 7px; }
+.hold { padding-top: 8px; }
+.remaining { font-size: 29px; font-weight: 700; }
+progressbar trough, progressbar progress {
+    border-radius: 5px;
+    min-height: 8px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+}
+progressbar trough { background: #384550; border: 0; padding: 0; }
+progressbar progress { background: #ffb45d; border: 0; }
+
+.screen button, .screen .simulation > button {
+    background: #232e38;
+    border: 1px solid #526171;
+    border-radius: 8px;
+    box-shadow: none;
+    color: #f3f5f7;
+    padding: 0 14px;
+}
+
+.screen button:hover, .screen .simulation > button:hover { background: #303d49; }
+.screen button:active, .screen .simulation > button:active { background: #1a242c; }
+.screen button:focus-visible, .screen .simulation > button:focus-visible {
+    outline: 2px solid #f3f5f7;
+    outline-offset: 2px;
+}
+
+.screen .simulation > button {
+    min-height: 38px;
+    font-size: 14px;
+    color: #d2dce4;
+}
+
+popover > contents { background: #19222b; border: 1px solid #526171; }
+.scenarios { padding: 4px; }
+.scenario { min-height: 42px; font-size: 15px; }
+.action { min-height: 56px; font-size: 20px; font-weight: 700; }
+button.start, button.stop { min-width: 126px; }
+.screen button.start { background: #ffc375; border-color: #ffc375; color: #231806; }
+.screen button.start:hover { background: #ffcf93; }
+.screen button.start:active { background: #efa94f; }
+.screen button.stop { background: #72333a; border-color: #be6b71; }
+.screen button.stop:hover { background: #883d43; }
+.screen button.stop:active { background: #5b282e; }
+.screen button.action:disabled { background: #182129; border-color: #3c4955; color: #8b99a7; }
+.screen button.stop:disabled { background: #271f25; border-color: #68454d; color: #c29da4; }
+.picker { border-spacing: 8px; }
+.choice { min-height: 57px; }
+
+.compact { padding: 12px; }
+.compact .header { margin-bottom: 8px; }
+.compact .page, .compact .cards, .compact .actions { border-spacing: 8px; }
+.compact .card { min-width: 0; padding: 12px; }
+.compact .temperature { font-size: 88px; letter-spacing: -4px; }
+.compact .unit { font-size: 26px; }
+.compact .phase { font-size: 27px; padding-bottom: 4px; }
+.compact .recipe { font-size: 19px; }
+.compact .summary, .compact .detail { font-size: 14px; }
+.compact .profile { padding-top: 7px; }
+.compact .remaining, .compact .target { font-size: 23px; }
+.compact .action { min-height: 46px; font-size: 17px; }
+.compact .start, .compact .stop { min-width: 84px; }
+.compact .choice { min-height: 46px; }
+
+.portrait { padding: 16px; }
+.portrait .card { min-width: 0; }
+.portrait .chamber { min-height: 190px; }
+.portrait .cycle { min-height: 180px; }
+.portrait .phase { font-size: 32px; }
+.portrait .temperature { font-size: 104px; letter-spacing: -4px; }
+.portrait .action { font-size: 17px; }
+.portrait .start, .portrait .stop { min-width: 74px; }
+
+.large { padding: 28px; }
+.large .header { margin-bottom: 16px; }
+.large .page, .large .cards, .large .actions { border-spacing: 16px; }
+.large .card { padding: 24px; }
+.large .temperature { font-size: 174px; }
+.large .phase { font-size: 45px; }
+.large .action { min-height: 66px; font-size: 23px; }
+.large .start, .large .stop { min-width: 160px; }

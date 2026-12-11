@@ -1,0 +1,154 @@
+"""Accelerated oven states for the touchscreen prototype."""
+
+from dataclasses import dataclass
+from math import ceil
+from time import monotonic
+
+
+@dataclass(frozen=True)
+class Hold:
+    target: int
+    minutes: int
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    kind: str
+    holds: tuple[Hold, ...]
+
+
+PROFILES = (
+    Profile("PPA-CF", "Drying", (Hold(120, 600),)),
+    Profile("ASA", "Drying", (Hold(80, 240),)),
+    Profile("PPS-CF", "Annealing", (Hold(150, 60), Hold(200, 360))),
+)
+
+SCENES = (
+    ("idle", "Idle"),
+    ("heating", "Heating"),
+    ("hold", "Drying hold"),
+    ("anneal", "Annealing hold"),
+    ("cooling", "Cooling"),
+    ("complete", "Complete"),
+    ("fault", "Fault"),
+    ("disconnected", "Disconnected"),
+)
+
+WARMUP = 8
+HOLD = 40
+HOLD_END = 1
+COOLDOWN = 12
+AMBIENT = 23
+
+
+@dataclass(frozen=True)
+class Reading:
+    phase: str
+    temperature: int
+    target: int | None = None
+    stage: int = 0
+    fraction: float = 0.0
+    minutes_left: int = 0
+
+
+class OvenSimulation:
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self.profile = PROFILES[0]
+        self.started_at = None
+        self.stopped_at = None
+        self.initial_temperature = AMBIENT
+        self.stop_temperature = AMBIENT
+        self.last_reading = None
+        self.fault_temperature = None
+
+    def reading(self):
+        if self.last_reading is not None:
+            return self.last_reading
+        if self.fault_temperature is not None:
+            return Reading("Fault", self.fault_temperature)
+        if self.stopped_at is not None:
+            elapsed = self.clock() - self.stopped_at
+            if elapsed >= COOLDOWN:
+                return Reading("Stopped", AMBIENT)
+            return Reading("Cooling", self.cooling_temperature(self.stop_temperature, elapsed))
+        if self.started_at is None:
+            return Reading("Idle", AMBIENT)
+
+        elapsed = self.clock() - self.started_at
+        previous_target = self.initial_temperature
+        for stage, hold in enumerate(self.profile.holds, start=1):
+            if elapsed < WARMUP:
+                temperature = round(previous_target + (hold.target - previous_target) * elapsed / WARMUP)
+                return Reading("Heating", temperature, hold.target)
+            elapsed -= WARMUP
+            if elapsed < HOLD + HOLD_END:
+                fraction = min(1.0, elapsed / HOLD)
+                minutes_left = ceil(hold.minutes * (1.0 - fraction))
+                return Reading("Holding", hold.target, hold.target, stage, fraction, minutes_left)
+            elapsed -= HOLD + HOLD_END
+            previous_target = hold.target
+        if elapsed < COOLDOWN:
+            return Reading("Cooling", self.cooling_temperature(previous_target, elapsed))
+        return Reading("Complete", AMBIENT)
+
+    @staticmethod
+    def cooling_temperature(temperature, elapsed):
+        return round(temperature + (AMBIENT - temperature) * elapsed / COOLDOWN)
+
+    def can_start(self, reading):
+        return self.last_reading is None and reading.phase in {"Idle", "Complete", "Stopped"}
+
+    def can_stop(self, reading):
+        return (
+            self.last_reading is None
+            and self.stopped_at is None
+            and reading.phase in {"Heating", "Holding", "Cooling"}
+        )
+
+    def choose(self, profile):
+        if self.can_start(self.reading()):
+            self.profile = profile
+            self.started_at = None
+            self.stopped_at = None
+
+    def start(self):
+        reading = self.reading()
+        if self.can_start(reading):
+            self.initial_temperature = reading.temperature
+            self.started_at = self.clock()
+            self.stopped_at = None
+
+    def stop(self):
+        reading = self.reading()
+        if self.can_stop(reading):
+            self.stop_temperature = reading.temperature
+            self.stopped_at = self.clock()
+            self.started_at = None
+
+    def reconnect(self):
+        self.last_reading = None
+
+    def load_scene(self, scene):
+        self.last_reading = None
+        self.fault_temperature = None
+        self.started_at = None
+        self.stopped_at = None
+        self.initial_temperature = AMBIENT
+        self.profile = PROFILES[2] if scene == "anneal" else PROFILES[0]
+        stage_length = WARMUP + HOLD + HOLD_END
+        offsets = {
+            "heating": WARMUP / 2,
+            "hold": WARMUP + HOLD / 5,
+            "anneal": stage_length + WARMUP + HOLD / 2,
+            "cooling": stage_length + COOLDOWN / 3,
+            "complete": stage_length + COOLDOWN,
+            "disconnected": WARMUP + HOLD / 5,
+        }
+        if scene in offsets:
+            self.started_at = self.clock() - offsets[scene]
+        if scene == "fault":
+            self.fault_temperature = 108
+        if scene == "disconnected":
+            self.last_reading = self.reading()
