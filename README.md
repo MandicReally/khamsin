@@ -30,6 +30,18 @@ With no arguments, the app uses the simulator. Choose a profile and tap **Start*
 
 Omit `--enable-controls` for read-only monitoring. For your oven, copy the example to `moonraker.local.json`, set `chamber_object` to your chamber heater or sensor object, remove the bench-specific `temperature_label` and list the G-code files you want selectable on the touchscreen. Use the exact filenames relative to Moonraker's G-code directory. To find the available objects on the default local Moonraker port, open `http://127.0.0.1:7125/printer/objects/list`.
 
+## Start at boot
+
+After `moonraker.local.json` works from the command line, install the desktop autostart entry from the repository directory on the Pi:
+
+```sh
+sh deploy/install-autostart.sh
+```
+
+The entry opens the touchscreen fullscreen with Start and Stop enabled and the pointer hidden. Use `--read-only` for monitoring only, or `--remove` to stop launching it at login. The Pi must boot to the desktop with automatic login. The app waits and retries if Moonraker is not ready yet. The entry runs without your shell environment, so it works best when Moonraker trusts local clients. Otherwise, provide `MOONRAKER_API_KEY` to the desktop session.
+
+To keep the display on, turn off **Screen Blanking** in `sudo raspi-config` under **Display Options**.
+
 ## Klipper status contract
 
 - The app reads the configured chamber object's `temperature` and `target`, plus job state and filename from `print_stats`. Start submits the selected file through Moonraker. Stop calls the regular job cancel endpoint and displays the resulting controller state. [Moonraker printer API](https://moonraker.readthedocs.io/en/latest/external_api/printer/)
@@ -46,6 +58,6 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 /usr/bin/python3 oven_ui.py --windowed --size 480 800 --scene anneal
 ```
 
-Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
+Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
 `oven_ui.py` builds the GTK screens, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.

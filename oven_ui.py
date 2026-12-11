@@ -2,6 +2,7 @@
 """Full-screen GTK prototype for an oven touchscreen."""
 
 import argparse
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import gi
@@ -12,7 +13,10 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 from moonraker import MoonrakerOven, Settings
+from oven_state import clock_time
 from simulation import SCENES, OvenSimulation
+
+OFFLINE_PHASES = {"Disconnected", "Access denied"}
 
 
 def box(*, vertical=False, spacing=0, style=None):
@@ -89,18 +93,27 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.connect("close-request", self.on_close)
         self.refresh()
         self.refresh_source = GLib.timeout_add(100, self.refresh)
+        if options.hide_cursor:
+            self.set_cursor_from_name("none")
         if not options.windowed:
             self.fullscreen()
 
     def make_header(self):
-        header = box(style="header")
-        title = label("Filament oven", "title")
-        title.set_hexpand(True)
-        header.append(title)
-        if self.live:
-            mode = "Moonraker" if self.oven.enable_controls else "Moonraker · Read only"
-            header.append(label(mode, "summary"))
-            return header
+        header = box(spacing=12, style="header")
+        status = box(spacing=7)
+        status.set_hexpand(True)
+        self.link_dot = label("●", "link-dot")
+        self.link = label(style="link")
+        status.append(self.link_dot)
+        status.append(self.link)
+        header.append(status)
+        if not self.live:
+            header.append(self.make_simulation_menu())
+        self.clock = label(style="clock")
+        header.append(self.clock)
+        return header
+
+    def make_simulation_menu(self):
         modes = Gtk.MenuButton(label="Simulation", always_show_arrow=True)
         modes.add_css_class("simulation")
         menu = Gtk.Popover()
@@ -113,8 +126,8 @@ class OvenWindow(Gtk.ApplicationWindow):
         scenarios.attach(self.reconnect, 0, len(SCENES) // 2, 2, 1)
         menu.set_child(scenarios)
         modes.set_popover(menu)
-        header.append(modes)
-        return header
+        modes.set_valign(Gtk.Align.CENTER)
+        return modes
 
     def make_dashboard(self):
         dashboard = box(vertical=True, style="page")
@@ -125,8 +138,22 @@ class OvenWindow(Gtk.ApplicationWindow):
         dashboard.append(self.cards)
 
         actions = box(style="actions")
-        self.pick = button("Choose profile", self.show_profiles, "action")
+        self.pick = button("", self.show_profiles, "action")
+        self.pick.add_css_class("pick")
         self.pick.set_hexpand(True)
+        content = box(spacing=10)
+        chosen = box(vertical=True)
+        chosen.set_hexpand(True)
+        chosen.set_valign(Gtk.Align.CENTER)
+        chosen.append(label("Profile", "caption"))
+        self.pick_name = label(style="pick-name")
+        self.pick_name.set_ellipsize(Pango.EllipsizeMode.END)
+        chosen.append(self.pick_name)
+        content.append(chosen)
+        chevron = label("›", "chevron")
+        chevron.set_valign(Gtk.Align.CENTER)
+        content.append(chevron)
+        self.pick.set_child(content)
         self.start = button("Start", lambda _: self.run_command(self.oven.start), "start")
         self.stop = button("Stop", lambda _: self.run_command(self.oven.stop), "stop")
         self.start.add_css_class("action")
@@ -140,7 +167,7 @@ class OvenWindow(Gtk.ApplicationWindow):
     def make_chamber(self):
         self.chamber = box(vertical=True, style="card")
         self.chamber.add_css_class("chamber")
-        self.chamber.set_hexpand(True)
+        # The CSS min-width fits three digits, so the card keeps its width as the reading changes.
         heading = box(spacing=8)
         title = self.oven.settings.temperature_label if self.live else "Chamber temperature"
         caption = label(title, "caption")
@@ -157,7 +184,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.temperature = label(style="temperature")
         reading.append(self.temperature)
         unit = label("°C", "unit")
-        unit.set_valign(Gtk.Align.CENTER)
+        unit.set_valign(Gtk.Align.START)
         reading.append(unit)
         self.chamber.append(reading)
 
@@ -182,6 +209,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.recipe = label(style="recipe")
         self.recipe.set_ellipsize(Pango.EllipsizeMode.END)
         self.recipe_summary = label(style="summary")
+        self.recipe_summary.set_ellipsize(Pango.EllipsizeMode.END)
         profile.append(self.recipe)
         profile.append(self.recipe_summary)
         self.cycle.append(profile)
@@ -204,6 +232,9 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.hold.append(self.bar)
         self.remaining = label(style="remaining")
         self.hold.append(self.remaining)
+        self.ends = label(style="summary")
+        self.ends.set_ellipsize(Pango.EllipsizeMode.END)
+        self.hold.append(self.ends)
         self.cycle.append(self.hold)
         return self.cycle
 
@@ -214,6 +245,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         panel.set_vexpand(True)
         panel.append(label("Choose profile", "phase"))
         choices = box(vertical=True, spacing=8)
+        self.choices = []
         for profile in self.oven.profiles:
             row = box(vertical=True, spacing=2)
             name = label(profile.name, "recipe")
@@ -223,6 +255,7 @@ class OvenWindow(Gtk.ApplicationWindow):
             choice = button("", lambda _, profile=profile: self.select_profile(profile), "choice")
             choice.set_child(row)
             choices.append(choice)
+            self.choices.append((profile, choice))
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         scroll.set_child(choices)
         panel.append(scroll)
@@ -232,6 +265,12 @@ class OvenWindow(Gtk.ApplicationWindow):
         return picker
 
     def show_profiles(self, _):
+        selected = self.oven.dashboard().profile
+        for profile, choice in self.choices:
+            if profile == selected:
+                choice.add_css_class("selected")
+            else:
+                choice.remove_css_class("selected")
         self.pages.set_visible_child_name("profiles")
 
     def select_profile(self, profile):
@@ -290,6 +329,10 @@ class OvenWindow(Gtk.ApplicationWindow):
     def refresh(self):
         if self.get_width():
             self.set_layout(self.get_width(), self.get_height())
+        now = datetime.now()
+        clock = clock_time(now)
+        if self.clock.get_label() != clock:
+            self.clock.set_label(clock)
         state = self.oven.dashboard()
         if state == self.previous_state:
             return GLib.SOURCE_CONTINUE
@@ -309,12 +352,20 @@ class OvenWindow(Gtk.ApplicationWindow):
         }.get(phase, "neutral")
         self.phase.set_css_classes(["phase", phase_style])
         self.phase.set_label(phase)
+        self.show_link(state)
         self.temperature.set_label(str(reading.temperature) if reading.temperature is not None else "—")
         self.chamber.set_css_classes(["card", "chamber"] + (["offline"] if state.stale else []))
         self.stale.set_visible(state.stale)
         target = reading.target
-        self.target.set_label(f"{target} °C" if target is not None else "—")
+        if target is not None:
+            self.target.set_label(f"{target} °C")
+        else:
+            # A cleared target is only known while the reading is live.
+            known = not state.stale and reading.temperature is not None
+            self.target.set_label("Off" if known else "—")
+        self.target.set_css_classes(["target"] if target is not None else ["target", "muted"])
         self.recipe.set_label(profile.name if profile else "—")
+        self.pick_name.set_label(profile.name if profile else "None")
         if profile:
             summary = profile_summary(profile) if phase in {"Idle", "Complete", "Stopped"} else profile.kind
             self.recipe_summary.set_label(summary)
@@ -329,6 +380,9 @@ class OvenWindow(Gtk.ApplicationWindow):
             self.percent.set_label(f"{int(hold.fraction * 100)}%")
             self.bar.set_fraction(hold.fraction)
             self.remaining.set_label(f"{countdown(hold.seconds_left)} left")
+            ends = now + timedelta(seconds=hold.seconds_left)
+            self.ends.set_label(f"Ends ~{clock_time(ends)}")
+            self.ends.set_visible(hold.seconds_left > 0)
 
         self.pick.set_sensitive(state.can_start)
         self.start.set_sensitive(state.can_start)
@@ -338,6 +392,19 @@ class OvenWindow(Gtk.ApplicationWindow):
         if not self.live:
             self.reconnect.set_visible(state.stale)
         return GLib.SOURCE_CONTINUE
+
+    def show_link(self, state):
+        phase = state.reading.phase
+        if state.stale or phase in OFFLINE_PHASES:
+            text, style = ("Access denied" if phase == "Access denied" else "Offline"), "alarm"
+        elif phase == "Connecting":
+            text, style = "Connecting", "hot"
+        else:
+            text, style = "Connected", "ok"
+        if self.live and not self.oven.enable_controls:
+            text += " · Read only"
+        self.link.set_label(text)
+        self.link_dot.set_css_classes(["link-dot", style])
 
 
 class OvenApp(Gtk.Application):
@@ -368,6 +435,7 @@ def main():
     parser.add_argument("--scene", choices=[scene for scene, _ in SCENES], help="Open a simulator scene.")
     parser.add_argument("--moonraker", type=Path, metavar="CONFIG", help="Read oven state using a Moonraker JSON config.")
     parser.add_argument("--enable-controls", action="store_true", help="Allow Start and Stop in Moonraker mode.")
+    parser.add_argument("--hide-cursor", action="store_true", help="Hide the pointer on a touch-only display.")
     options = parser.parse_args()
     if min(options.size) <= 0:
         parser.error("--size requires a positive width and height")

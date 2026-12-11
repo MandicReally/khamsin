@@ -4,6 +4,12 @@ from dataclasses import dataclass
 from math import ceil
 
 
+def clock_time(moment):
+    """Format a local time as 12-hour clock text, independent of the system locale."""
+    hour = moment.hour % 12 or 12
+    return f"{hour}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
+
+
 @dataclass(frozen=True)
 class Hold:
     target: int
