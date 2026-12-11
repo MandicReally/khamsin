@@ -1,22 +1,8 @@
 """Accelerated oven states for the touchscreen prototype."""
 
-from dataclasses import dataclass
-from math import ceil
 from time import monotonic
 
-
-@dataclass(frozen=True)
-class Hold:
-    target: int
-    minutes: int
-
-
-@dataclass(frozen=True)
-class Profile:
-    name: str
-    kind: str
-    holds: tuple[Hold, ...]
-
+from oven_state import Dashboard, Hold, HoldProgress, Profile, Reading
 
 PROFILES = (
     Profile("PPA-CF", "Drying", (Hold(120, 600),)),
@@ -42,17 +28,9 @@ COOLDOWN = 12
 AMBIENT = 23
 
 
-@dataclass(frozen=True)
-class Reading:
-    phase: str
-    temperature: int
-    target: int | None = None
-    stage: int = 0
-    fraction: float = 0.0
-    minutes_left: int = 0
-
-
 class OvenSimulation:
+    profiles = PROFILES
+
     def __init__(self, clock=monotonic):
         self.clock = clock
         self.profile = PROFILES[0]
@@ -84,14 +62,28 @@ class OvenSimulation:
                 return Reading("Heating", temperature, hold.target)
             elapsed -= WARMUP
             if elapsed < HOLD + HOLD_END:
-                fraction = min(1.0, elapsed / HOLD)
-                minutes_left = ceil(hold.minutes * (1.0 - fraction))
-                return Reading("Holding", hold.target, hold.target, stage, fraction, minutes_left)
+                seconds = hold.minutes * 60
+                progress = HoldProgress.at_elapsed(
+                    stage, len(self.profile.holds), seconds, elapsed * seconds / HOLD
+                )
+                return Reading("Holding", hold.target, hold.target, progress)
             elapsed -= HOLD + HOLD_END
             previous_target = hold.target
         if elapsed < COOLDOWN:
             return Reading("Cooling", self.cooling_temperature(previous_target, elapsed))
         return Reading("Complete", AMBIENT)
+
+    def dashboard(self):
+        reading = self.reading()
+        if self.last_reading is not None:
+            return Dashboard(Reading("Disconnected", reading.temperature), self.profile, stale=True,
+                             detail="Showing the last chamber reading.")
+        detail = {
+            "Heating": "Hold timer starts at target.",
+            "Cooling": "Heater target cleared.",
+            "Fault": "Fan feedback lost.",
+        }.get(reading.phase, "")
+        return Dashboard(reading, self.profile, self.can_start(reading), self.can_stop(reading), detail=detail)
 
     @staticmethod
     def cooling_temperature(temperature, elapsed):

@@ -1,0 +1,187 @@
+import json
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+from moonraker import MoonrakerOven, Settings
+
+CHAMBER = "temperature_sensor oven_ui_host"
+STATUS = "gcode_macro OVEN_STATUS"
+FILENAME = "oven-ui-bench.gcode"
+
+
+class FakeMoonraker(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/server/info":
+            self.reply({"klippy_state": self.server.klipper})
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if self.headers.get("X-Api-Key") != "testing-key":
+            self.send_error(401)
+            return
+        path = urlsplit(self.path)
+        if path.path == "/printer/objects/query":
+            if self.server.unavailable or self.server.klipper != "ready":
+                self.send_error(503)
+                return
+            objects = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["objects"]
+            self.server.queries.append(objects)
+            self.reply({"status": self.server.status})
+        elif path.path == "/printer/print/start":
+            filename = parse_qs(path.query)["filename"][0]
+            self.server.commands.append(("start", filename))
+            self.server.active("heating", duration=1, filename=filename)
+            self.reply("ok")
+        elif path.path == "/printer/print/cancel":
+            self.server.commands.append(("stop",))
+            self.server.idle(state="cancelled")
+            self.reply("ok")
+        else:
+            self.send_error(404)
+
+    def reply(self, result):
+        payload = json.dumps({"result": result}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *_args):
+        pass
+
+
+class TestServer(ThreadingHTTPServer):
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), FakeMoonraker)
+        self.klipper = "ready"
+        self.unavailable = False
+        self.commands = []
+        self.queries = []
+        self.idle()
+
+    def idle(self, state="standby", temperature=23.2):
+        self.status = {
+            "webhooks": {"state": "ready"},
+            CHAMBER: {"temperature": temperature, "target": 0},
+            "print_stats": {"state": state, "filename": "", "total_duration": 0},
+        }
+
+    def active(self, phase="holding", duration=17, filename=FILENAME):
+        self.status = {
+            "webhooks": {"state": "ready"},
+            CHAMBER: {"temperature": 78.6, "target": 80},
+            "print_stats": {"state": "printing", "filename": filename, "total_duration": duration},
+            STATUS: {"phase": phase, "stage": 2, "stages": 2, "hold_seconds": 30, "hold_started_at": 8},
+        }
+
+
+class MoonrakerIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.server = TestServer()
+        thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.enterContext(patch.dict("os.environ", {"MOONRAKER_API_KEY": "testing-key"}))
+        self.enterContext(patch("moonraker.POLL_INTERVAL", 0.04))
+        file = Path(__file__).with_name("bench") / "moonraker.example.json"
+        config = Settings.load(file)
+        self.settings = Settings(f"http://127.0.0.1:{self.server.server_port}",
+                                 config.chamber_object, config.status_object, config.profiles)
+
+    def backend(self, controls=False):
+        oven = MoonrakerOven(self.settings, controls)
+        self.addCleanup(oven.close)
+        return oven
+
+    def wait_for(self, oven, phase):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            view = oven.dashboard()
+            if view.reading.phase == phase:
+                return view
+            time.sleep(0.01)
+        self.fail(f"Expected {phase}, got {view.reading.phase}: {view.detail}")
+
+    def test_start_and_stop_reconcile_with_controller(self):
+        oven = self.backend(controls=True)
+        self.assertTrue(self.wait_for(oven, "Idle").can_start)
+        self.assertIn("total_duration", self.server.queries[-1]["print_stats"])
+        oven.start()
+        oven.start()
+        running = self.wait_for(oven, "Heating")
+        self.assertFalse(running.can_start)
+        self.assertTrue(running.can_stop)
+        self.assertEqual(running.reading.target, 80)
+        self.assertIsNone(running.reading.hold)
+        oven.stop()
+        oven.stop()
+        stopped = self.wait_for(oven, "Stopped")
+        self.assertIsNone(stopped.reading.target)
+        self.assertEqual(self.server.commands, [("start", FILENAME), ("stop",)])
+
+    def test_external_job_recovers_after_disconnect_and_new_app(self):
+        self.server.active()
+        oven = self.backend()
+        view = self.wait_for(oven, "Holding")
+        self.assertEqual(view.profile.filename, FILENAME)
+        self.assertEqual(view.reading.hold.stage, 2)
+        self.assertEqual(view.reading.hold.seconds_left, 21)
+        self.assertAlmostEqual(view.reading.hold.fraction, 0.3)
+        oven.start()
+        oven.stop()
+        self.assertFalse(self.server.commands)
+
+        self.server.unavailable = True
+        stale = self.wait_for(oven, "Disconnected")
+        self.assertTrue(stale.stale)
+        self.assertEqual(stale.reading.temperature, 79)
+        self.assertIsNone(stale.reading.hold)
+        self.assertIsNone(stale.reading.target)
+
+        self.server.active(duration=27)
+        self.server.unavailable = False
+        for client in (oven, self.backend()):
+            live = self.wait_for(client, "Holding")
+            self.assertFalse(live.stale)
+            self.assertEqual(live.reading.hold.seconds_left, 11)
+
+    def test_rechecks_idle_before_sending_start(self):
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Idle")
+        self.server.active(filename="external.gcode")
+        oven.start()
+        self.assertEqual(self.wait_for(oven, "Holding").profile.filename, "external.gcode")
+        self.assertFalse(self.server.commands)
+
+    def test_blocks_start_when_faulted_missing_sensor_or_target_is_active(self):
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Idle")
+        self.server.klipper = "shutdown"
+        self.assertFalse(self.wait_for(oven, "Fault").can_start)
+        self.server.klipper = "ready"
+        del self.server.status[CHAMBER]
+        missing = self.wait_for(oven, "Sensor missing")
+        self.assertFalse(missing.can_start)
+        self.assertTrue(missing.stale)
+        self.server.status[CHAMBER] = {"temperature": 72, "target": 80}
+        self.assertFalse(self.wait_for(oven, "Target active").can_start)
+
+    def test_missing_hold_status_never_invents_a_timer(self):
+        self.server.active(duration=1)
+        oven = self.backend(controls=True)
+        holding = self.wait_for(oven, "Holding")
+        self.assertIsNone(holding.reading.hold)
+        self.assertTrue(holding.can_stop)
+        self.assertFalse(holding.can_start)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,13 @@
+{
+  "url": "http://127.0.0.1:7125",
+  "chamber_object": "temperature_sensor oven_ui_host",
+  "temperature_label": "Pi temperature",
+  "status_object": "gcode_macro OVEN_STATUS",
+  "profiles": [
+    {
+      "name": "No-heat bench test",
+      "kind": "Test recipe",
+      "filename": "oven-ui-bench.gcode"
+    }
+  ]
+}

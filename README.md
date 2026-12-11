@@ -1,6 +1,6 @@
 # Filament oven touchscreen
 
-First-pass Python/GTK 4 interface for a filament drying and annealing oven. It runs a local simulator with sample recipes. Start and Stop affect the simulation only.
+Python/GTK 4 touchscreen for a Klipper-controlled filament drying and annealing oven. It can run a local simulator or connect to Moonraker.
 
 ![Simulated drying hold at 800 × 480](preview.png)
 
@@ -14,7 +14,27 @@ sudo apt install python3-gi gir1.2-gtk-4.0
 /usr/bin/python3 oven_ui.py
 ```
 
-Choose a profile, then tap **Start**. The accelerated run advances through heating, holding and cooling. **Stop** cancels the simulated recipe, clears the target and shows cooldown. Use **Simulation** to jump to individual states, including a two-stage anneal, a fault and a lost connection. In the disconnect scenario, the last reading is marked stale while the simulated run continues. Use **Simulation → Reconnect** to see the run where it is now.
+With no arguments, the app uses the simulator. Choose a profile and tap **Start** to see an accelerated cycle. Use **Simulation** to jump to individual states, including a two-stage anneal, a fault and a lost connection.
+
+## Test through Moonraker with the heater output disabled
+
+1. Clone or update this repository on the Pi. In the Klipper configuration folder, add [oven-ui-status.cfg](bench/oven-ui-status.cfg) and include it from `printer.cfg` with `[include oven-ui-status.cfg]`. The fixture adds a Pi temperature sensor and status macros. If you already have an `OVEN_STATUS` macro, use the [status contract](#klipper-status-contract) to adapt the fixture. The test uses an existing, working Klipper setup with `[virtual_sdcard]` and `[pause_resume]`.
+2. Save and restart Klipper. Upload [oven-ui-bench.gcode](bench/oven-ui-bench.gcode) to the top level of Mainsail's G-code files. This job publishes phases and uses short waits. It issues zero heater or movement commands. Keep the heater output disabled for commissioning and check that the oven's `CANCEL_PRINT` clears heater targets and handles fan cooldown.
+3. From the repository directory on the Pi, use the bench settings and open the touchscreen. The fixture labels the sensor **Pi temperature**. If your Moonraker instance requires authentication, set `MOONRAKER_API_KEY` in your local environment before launching. [Moonraker authentication](https://moonraker.readthedocs.io/en/latest/external_api/authorization/)
+
+   ```sh
+   /usr/bin/python3 oven_ui.py --moonraker bench/moonraker.example.json --enable-controls
+   ```
+
+4. Tap **Start** to run the bench job. Check Heating, Holding with a 30-second countdown, Cooling and Complete. Repeat and tap **Stop** during the hold. Confirm the job cancels in Mainsail and the target stays cleared. Start the same file in Mainsail, then close and reopen the app during the hold to check that the recipe and remaining time recover.
+
+Omit `--enable-controls` for read-only monitoring. For your oven, copy the example to `moonraker.local.json`, set `chamber_object` to your chamber heater or sensor object, remove the bench-specific `temperature_label` and list the G-code files you want selectable on the touchscreen. Use the exact filenames relative to Moonraker's G-code directory. To find the available objects on the default local Moonraker port, open `http://127.0.0.1:7125/printer/objects/list`.
+
+## Klipper status contract
+
+- The app reads the configured chamber object's `temperature` and `target`, plus job state and filename from `print_stats`. Start submits the selected file through Moonraker. Stop calls the regular job cancel endpoint and displays the resulting controller state. [Moonraker printer API](https://moonraker.readthedocs.io/en/latest/external_api/printer/)
+- The optional status macro publishes `phase` as `heating`, `holding`, or `cooling` during an active job. For a hold, publish one-based `stage`, `stages`, `hold_seconds`, and `hold_started_at` when the oven reaches the recipe's target condition. Publish the first phase at the start of each recipe.
+- `hold_started_at` uses seconds on the same clock as `print_stats.total_duration`. This clock advances for jobs without extrusion. The initial contract counts elapsed time during pauses. If a recipe excludes time spent paused, update its published hold-start offset when it resumes. The app can still report active jobs if the macro is absent, with hold timing unavailable. [Klipper job timing source](https://github.com/Klipper3d/klipper/blob/master/klippy/extras/print_stats.py)
 
 ## Review other displays
 
@@ -28,4 +48,4 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the GTK screens, `style.css` defines the display styles and `simulation.py` supplies the mock readings. The eventual controller integration will supply live state and handle Start and Stop requests. Boot launch and physical panel commissioning are pending.
+`oven_ui.py` builds the GTK screens, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
