@@ -128,6 +128,12 @@
 .message { padding: 22px 28px; }
 .message-title { font-size: 62px; }
 .message-text { font-size: 40px; color: #d0d6db; }
+.notice { border-radius: 12px; padding: 22px; }
+.notice.done { background: #2be05a; }
+.notice.cool { background: #38c6ff; }
+.screen .notice label { color: #05140a; }
+.notice-caption { font-size: 46px; }
+.notice-temperature { font-size: 72px; }
 .fault { border: 3px solid #e0313c; }
 .fault .message-title { color: #ff5548; }
 .fault-reason { font-size: 46px; }

@@ -16,6 +16,7 @@ BAR_TROUGH = "#1e2328"
 BAR_DASH = "#4a535c"
 BAR_GAP = 4
 BAR_RADIUS = 8
+NOTICE_INK = "#05140a"  # Matches .notice in style.css.
 
 
 def outline(cr, points):
@@ -154,6 +155,37 @@ class SegmentReadout(Gtk.DrawingArea):
         cr.move_to((seg.PAD + digits + seg.SLANT + seg.UNIT_SPACE) * size, top - extents.y_bearing)
         cr.set_source_rgb(*lit)
         show_bold(cr, unit, seg.UNIT_SIZE * size, self.font)
+
+
+class Headline(Gtk.DrawingArea):
+    """One word, drawn as large as the space allows so it reads from across the room."""
+
+    def __init__(self):
+        super().__init__(hexpand=True, vexpand=True)
+        self.text = ""
+        self.font = "VT323"
+        self.set_draw_func(self.draw)
+
+    def update(self, text):
+        self.text = text
+        self.queue_draw()
+
+    def restyle(self, font):
+        self.font = font
+        self.queue_draw()
+
+    def draw(self, _area, cr, width, height):
+        select_font(cr, self.font)
+        cr.set_font_size(100)
+        ink = cr.text_extents(self.text)
+        if not ink.width or not ink.height:
+            return
+        size = min(width / (ink.width + 3), height / ink.height)  # The 3 is for show_bold.
+        cr.set_source_rgb(*seg.hex_rgb(NOTICE_INK))
+        cr.set_font_size(100 * size)
+        cr.move_to((width - (ink.width + 3) * size) / 2 - ink.x_bearing * size,
+                   (height - ink.height * size) / 2 - ink.y_bearing * size)
+        show_bold(cr, self.text, 100 * size, self.font)
 
 
 class HoldBar(Gtk.DrawingArea):

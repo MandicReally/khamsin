@@ -17,6 +17,7 @@ import preferences
 from appearance import COLORS, STYLES
 from manual_entry import PRESETS
 from oven_state import degrees
+from readout import Headline
 from widgets import box, button, clear, label, mark_selected, scroller, wrapped
 
 SHORTEST_PASSWORD = 8
@@ -660,22 +661,26 @@ class MenuPages:
 
     def make_notice(self):
         page = box(vertical=True, style="page")
-        panel = box(vertical=True, spacing=12, style="card")
-        panel.set_vexpand(True)
-        panel.add_css_class("message")
-        self.notice_title = wrapped(style="message-title")
-        self.notice_body = wrapped(style="message-text")
-        panel.append(self.notice_title)
-        panel.append(self.notice_body)
-        page.append(panel)
-        done = button("OK", lambda _: self.show_page("dashboard"), "start")
-        done.add_css_class("action")
-        page.append(done)
+        self.notice_panel = box(vertical=True, spacing=14, style="notice")
+        self.notice_panel.set_vexpand(True)
+        self.notice_word = Headline()
+        self.notice_panel.append(self.notice_word)
+        details = box(spacing=16)
+        self.notice_caption = label(style="notice-caption")
+        self.notice_caption.set_hexpand(True)
+        self.notice_caption.set_ellipsize(Pango.EllipsizeMode.END)
+        self.notice_temperature = label(style="notice-temperature")
+        details.append(self.notice_caption)
+        details.append(self.notice_temperature)
+        self.notice_panel.append(details)
+        page.append(self.notice_panel)
+        page.append(button("OK", lambda _: self.show_page("dashboard"), "action"))
         return page
 
-    def show_notice(self, title, message, when, temperature):
-        self.notice_title.set_label(title)
-        self.notice_body.set_label(f"{message}\n\n{degrees(temperature, self.preferences.unit)} at {when}")
+    def show_notice(self, word, caption, when):
+        self.notice_panel.set_css_classes(["notice", word.lower()])
+        self.notice_word.update(word)
+        self.notice_caption.set_label(f"{caption} {when}")
         self.show_page("notice")
 
     @staticmethod

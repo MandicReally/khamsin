@@ -12,16 +12,16 @@ def state(phase, temperature=100, stale=False):
 class AlertTests(unittest.TestCase):
     def feed(self, *states, finish=True, cool=50):
         alerts = Alerts()
-        return [notice[0] if (notice := alerts.update(item, finish, cool)) else None for item in states]
+        return [notice[1] if (notice := alerts.update(item, finish, cool)) else None for item in states]
 
     def test_announces_finish_then_cooldown_once(self):
         self.assertEqual(self.feed(state("Holding"), state("Complete", 90), state("Complete", 51),
                                    state("Complete", 50), state("Complete", 40)),
-                         [None, "ASA finished", None, "Chamber has cooled", None])
+                         [None, "ASA finished", None, "Chamber cooled", None])
 
     def test_stopped_run_only_announces_cooldown(self):
         self.assertEqual(self.feed(state("Heating"), state("Stopped", 90), state("Stopped", 49)),
-                         [None, None, "Chamber has cooled"])
+                         [None, None, "Chamber cooled"])
 
     def test_opening_the_app_after_a_run_says_nothing(self):
         self.assertEqual(self.feed(state("Complete", 90), state("Complete", 40)), [None, None])

@@ -32,6 +32,7 @@ from simulation import SCENES, OvenSimulation
 from widgets import Background, box, button, label, mark_selected, on_hold, scroller
 
 DIM_PERCENT = 5
+LOWEST_BRIGHTNESS = 10  # The slider goes no lower, so anything below this is a dimmed screen.
 OFFLINE_PHASES = {"Disconnected", "Access denied"}
 
 
@@ -61,7 +62,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.cycles = []
         self.background = Background()
         self.alerts = Alerts()
-        self.last_touch = monotonic()
+        self.last_touch = self.bright_since = monotonic()
         self.locked = False
         self.dimmed = False
         self.set_default_size(*options.size)
@@ -89,8 +90,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(
             self.get_display(), self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.apply_preferences()
-        if self.preferences.brightness is not None:
-            self.set_backlight(self.preferences.brightness)
+        self.set_backlight(self.normal_brightness())
 
         touches = Gtk.GestureClick()
         touches.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -357,6 +357,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             preset.set_label(duration(minutes))
         self.readout.restyle(COLORS[chosen.temperature_color].readout, chosen.readout, chosen.unit,
                              STYLES[chosen.style].font)
+        self.notice_word.restyle(STYLES[chosen.style].font)
         self.bar.restyle(COLORS[chosen.accent_color].readout)
         for show in self.cycles:
             show()
@@ -371,6 +372,16 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             return False
         return True
 
+    def normal_brightness(self):
+        """The chosen brightness. The screen may still be dim if the app stopped while it was dimmed."""
+        if self.preferences.brightness is not None:
+            return self.preferences.brightness
+        try:
+            level = self.backlight.get()
+        except display.DisplayError:
+            return 100
+        return level if level >= LOWEST_BRIGHTNESS else 100
+
     def on_touch(self, gesture, *_):
         """Count touches as activity. The touch that wakes a dimmed screen does nothing else."""
         self.last_touch = monotonic()
@@ -379,23 +390,23 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
 
     def wake(self):
-        self.last_touch = monotonic()
+        """Brighten the screen and start the dimming time again. Only touches delay the lock."""
+        self.bright_since = monotonic()
         if self.dimmed:
             self.dimmed = False
             self.set_backlight(self.bright_level)
 
     def update_dimming(self, state):
-        resting = state.reading.phase in QUIET and not state.stale
+        # A notice stays bright until someone taps OK, so it can be seen from a distance.
+        resting = (state.reading.phase in QUIET and not state.stale
+                   and self.pages.get_visible_child_name() != "notice")
         if not resting:
             self.wake()
             return
         minutes = self.preferences.dim_minutes
-        if self.dimmed or not minutes or monotonic() - self.last_touch < minutes * 60:
+        if self.dimmed or not minutes or monotonic() - max(self.last_touch, self.bright_since) < minutes * 60:
             return
-        try:
-            self.bright_level = max(10, self.backlight.get())
-        except display.DisplayError:
-            return
+        self.bright_level = self.normal_brightness()
         self.dimmed = self.set_backlight(DIM_PERCENT)
 
     def unlock_button(self):
@@ -617,7 +628,9 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.show_page("dashboard")
         elif notice:
             self.wake()
-            self.show_notice(*notice, clock, state.reading.temperature)
+            self.show_notice(*notice, clock)
+        self.notice_temperature.set_label(degrees(state.reading.temperature, self.preferences.unit)
+                                          if state.reading.temperature is not None else "")
 
     def show_progress(self, state, now):
         reading, profile = state.reading, state.profile

@@ -13,7 +13,7 @@ class Alerts:
         self.waiting_to_cool = False
 
     def update(self, state, finish_alert, cool_alert):
-        """Return a (title, message) notice, or None."""
+        """Return a (headline, caption) notice, or None."""
         phase, temperature = state.reading.phase, state.reading.temperature
         if state.stale or temperature is None:
             return None
@@ -27,10 +27,10 @@ class Alerts:
             self.waiting_to_cool = temperature > cool_alert
             if phase == "Complete" and finish_alert:
                 name = state.profile.name if state.profile else "Run"
-                notice = f"{name} finished", "The chamber may still be hot."
+                notice = "DONE", f"{name} finished"
         elif phase == "Fault":
             self.running = self.waiting_to_cool = False
         if self.waiting_to_cool and cool_alert and temperature <= cool_alert:
             self.waiting_to_cool = False
-            notice = "Chamber has cooled", "It is down to the temperature you set."
+            notice = "COOL", "Chamber cooled"
         return notice

@@ -92,7 +92,7 @@ Tap **☰** on the home screen.
 | System | IP address and versions. **Power** opens the power screen. | |
 | Power | Restart the app or Klipper, reboot or shut down the Pi. Refused during a run or while a heater target is set. | `--enable-controls` |
 
-Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/khamsin/settings.json`. Klipper always works in °C.
+Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run or while an alert is on screen, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/khamsin/settings.json`. Klipper always works in °C.
 
 The screen lock turns on after the idle time you choose and whenever the app starts. While locked, only **Stop**, **OK** and **Hold to unlock** respond. It guards against bumps and curious hands, not intruders: there is no PIN, and Mainsail can still control the oven.
 
