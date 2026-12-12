@@ -64,7 +64,6 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.last_touch = monotonic()
         self.locked = False
         self.dimmed = False
-        self.swallowing = False
         self.set_default_size(*options.size)
         self.live = options.moonraker is not None
         if self.live:
@@ -93,9 +92,9 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         if self.preferences.brightness is not None:
             self.set_backlight(self.preferences.brightness)
 
-        touches = Gtk.EventControllerLegacy()
+        touches = Gtk.GestureClick()
         touches.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        touches.connect("event", self.on_input)
+        touches.connect("pressed", self.on_touch)
         self.add_controller(touches)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.on_key)
@@ -372,20 +371,12 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             return False
         return True
 
-    def on_input(self, _controller, event):
+    def on_touch(self, gesture, *_):
         """Count touches as activity. The touch that wakes a dimmed screen does nothing else."""
-        kind = event.get_event_type()
-        if kind in (Gdk.EventType.TOUCH_BEGIN, Gdk.EventType.BUTTON_PRESS, Gdk.EventType.KEY_PRESS):
-            self.last_touch = monotonic()
-            if self.dimmed:
-                self.wake()
-                self.swallowing = kind != Gdk.EventType.KEY_PRESS
-                return True
-        if not self.swallowing:
-            return False
-        if kind in (Gdk.EventType.TOUCH_END, Gdk.EventType.TOUCH_CANCEL, Gdk.EventType.BUTTON_RELEASE):
-            self.swallowing = False
-        return True
+        self.last_touch = monotonic()
+        if self.dimmed:
+            self.wake()
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
 
     def wake(self):
         self.last_touch = monotonic()
@@ -424,6 +415,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
     def set_locked(self, locked):
         """While locked, only Stop, OK and the unlock button respond."""
         self.locked = locked
+        self.last_touch = monotonic()
         for widget in (self.unlock, self.fault_unlock):
             widget.set_visible(locked)
         for widget in (self.pick, self.start, self.fault_actions):
@@ -505,6 +497,10 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.refresh()
 
     def on_key(self, _controller, key, _keycode, _state):
+        self.last_touch = monotonic()
+        if self.dimmed:
+            self.wake()
+            return True
         if key != Gdk.KEY_Escape:
             return False
         if self.pages.get_visible_child_name() != "dashboard":

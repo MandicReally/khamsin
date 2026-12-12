@@ -11,6 +11,8 @@ from display import DisplayError
 from moonraker import REQUEST_ERRORS, Unavailable
 from network import NetworkError
 
+HOLD_MILLISECONDS = 1000
+
 
 def box(*, vertical=False, spacing=0, style=None):
     orientation = Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL
@@ -42,10 +44,35 @@ def button(text, callback, style=None):
 
 
 def on_hold(widget, callback):
-    """Call back after about a second of steady pressure. Taps still work as usual."""
-    press = Gtk.GestureLongPress()
-    press.set_delay_factor(2)
-    press.connect("pressed", lambda *_: callback())
+    """Call back after a second of pressure, even if the finger drifts. Taps still work as usual.
+
+    Gtk.GestureLongPress gives up after a few pixels of movement, which fingers often exceed.
+    """
+    press = Gtk.GestureClick()
+    press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    timer = None
+
+    def stop(*_):
+        nonlocal timer
+        if timer:
+            GLib.source_remove(timer)
+            timer = None
+
+    def finish():
+        nonlocal timer
+        timer = None
+        # A press that GTK cancelled ends without a release.
+        if press.is_recognized():
+            callback()
+        return GLib.SOURCE_REMOVE
+
+    def start(*_):
+        nonlocal timer
+        stop()
+        timer = GLib.timeout_add(HOLD_MILLISECONDS, finish)
+
+    press.connect("pressed", start)
+    press.connect("released", stop)
     widget.add_controller(press)
 
 

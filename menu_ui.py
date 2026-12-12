@@ -3,6 +3,7 @@
 import subprocess
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 
 import gi
 
@@ -445,6 +446,7 @@ class MenuPages:
         if "style" in changes:
             # Start with the digits that suit the style. They can still be changed separately.
             changes.setdefault("readout", STYLES[changes["style"]].readout)
+        self.last_touch = monotonic()  # Start the idle timers again.
         self.preferences = replace(self.preferences, **changes)
         self.apply_preferences()
         try:

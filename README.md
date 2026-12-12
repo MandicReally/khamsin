@@ -1,4 +1,4 @@
-# Khamsin
+# Khamsin for Klipper
 
 Khamsin is a Python/GTK 4 touchscreen for a Klipper-controlled filament drying and annealing oven. It can run a local simulator or connect to Moonraker.
 
