@@ -29,7 +29,7 @@ from oven_state import clock_time, degrees, duration, in_unit
 from readout import HoldBar, SegmentReadout
 from segments import bar_weights
 from simulation import SCENES, OvenSimulation
-from widgets import Background, box, button, label, mark_selected, scroller
+from widgets import Background, box, button, label, mark_selected, on_hold, scroller
 
 DIM_PERCENT = 5
 OFFLINE_PHASES = {"Disconnected", "Access denied"}
@@ -62,6 +62,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.background = Background()
         self.alerts = Alerts()
         self.last_touch = monotonic()
+        self.locked = False
         self.dimmed = False
         self.swallowing = False
         self.set_default_size(*options.size)
@@ -100,6 +101,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
         self.connect("close-request", self.on_close)
+        self.set_locked(bool(self.preferences.lock_minutes))
         self.refresh()
         self.refresh_source = GLib.timeout_add(100, self.refresh)
         if options.hide_cursor:
@@ -120,9 +122,9 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             header.append(self.make_simulation_menu())
         self.clock = label(style="clock")
         header.append(self.clock)
-        menu = button("☰", lambda _: self.show_page("menu"), "menu")
-        menu.set_tooltip_text("Menu")
-        header.append(menu)
+        self.menu = button("☰", lambda _: self.show_page("menu"), "menu")
+        self.menu.set_tooltip_text("Menu")
+        header.append(self.menu)
         return header
 
     def make_simulation_menu(self):
@@ -167,6 +169,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.stop = button("Stop", lambda _: self.run_command(self.oven.stop), "stop")
         self.start.add_css_class("action")
         self.stop.add_css_class("action")
+        self.unlock = self.unlock_button()
+        actions.append(self.unlock)
         actions.append(self.pick)
         actions.append(self.start)
         actions.append(self.stop)
@@ -297,11 +301,11 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         presets = box(spacing=8)
         presets.set_homogeneous(True)
         self.presets = []
-        for minutes in PRESETS:
-            preset = button(duration(minutes),
-                            lambda _, minutes=minutes: self.edit_entry(lambda: self.entry.preset(minutes)), "preset")
+        for index in range(len(PRESETS)):
+            preset = button("", lambda _, index=index: self.use_preset(index), "preset")
+            on_hold(preset, lambda index=index: self.save_preset(index))
             presets.append(preset)
-            self.presets.append((minutes, preset))
+            self.presets.append(preset)
         fields.append(presets)
         body.append(fields)
 
@@ -350,6 +354,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.theme_provider.load_from_string(css)
         else:
             self.theme_provider.load_from_data(css, -1)
+        for minutes, preset in zip(chosen.hold_presets, self.presets):
+            preset.set_label(duration(minutes))
         self.readout.restyle(COLORS[chosen.temperature_color].readout, chosen.readout, chosen.unit,
                              STYLES[chosen.style].font)
         self.bar.restyle(COLORS[chosen.accent_color].readout)
@@ -401,6 +407,32 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             return
         self.dimmed = self.set_backlight(DIM_PERCENT)
 
+    def unlock_button(self):
+        unlock = button("Hold to unlock", lambda _: None, "action")
+        unlock.set_hexpand(True)
+        on_hold(unlock, lambda: self.set_locked(False))
+        return unlock
+
+    def update_lock(self):
+        minutes = self.preferences.lock_minutes
+        if self.locked:
+            if not minutes:
+                self.set_locked(False)
+        elif minutes and monotonic() - self.last_touch >= minutes * 60:
+            self.set_locked(True)
+
+    def set_locked(self, locked):
+        """While locked, only Stop, OK and the unlock button respond."""
+        self.locked = locked
+        for widget in (self.unlock, self.fault_unlock):
+            widget.set_visible(locked)
+        for widget in (self.pick, self.start, self.fault_actions):
+            widget.set_visible(not locked)
+        self.menu.set_sensitive(not locked)
+        self.previous_state = None  # Redraw the rest on the next refresh.
+        if locked and self.pages.get_visible_child_name() not in {"dashboard", "fault", "notice"}:
+            self.show_page("dashboard")
+
     def restart_app(self):
         self.app.restart = True
         self.close()
@@ -421,10 +453,21 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         for field, (choice, value) in self.entry_fields.items():
             value.set_label(texts[field])
             mark_selected(choice, self.entry.field == field)
-        for minutes, preset in self.presets:
+        for minutes, preset in zip(self.preferences.hold_presets, self.presets):
             mark_selected(preset, self.entry.minutes == minutes)
         self.heat_action.set_label(self.entry.action_text())
         self.heat_action.set_sensitive(not self.entry.problem())
+
+    def use_preset(self, index):
+        self.edit_entry(lambda: self.entry.preset(self.preferences.hold_presets[index]))
+
+    def save_preset(self, index):
+        """Store the hold time on screen in the button being held."""
+        if 1 <= self.entry.minutes <= self.entry.limits.max_minutes:
+            presets = list(self.preferences.hold_presets)
+            presets[index] = self.entry.minutes
+            self.set_preference(hold_presets=tuple(presets))
+            self.show_entry()
 
     def start_manual_heat(self, _):
         if not self.entry.problem():
@@ -502,11 +545,12 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         if self.get_width():
             self.set_layout(self.get_width(), self.get_height())
         now = datetime.now()
-        clock = clock_time(now)
+        clock = clock_time(now, self.preferences.clock)
         if self.clock.get_label() != clock:
             self.clock.set_label(clock)
         state = self.oven.dashboard()
         self.update_dimming(state)
+        self.update_lock()
         if state == self.previous_state:
             return GLib.SOURCE_CONTINUE
         previous, self.previous_state = self.previous_state, state
@@ -551,8 +595,9 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.start.set_label("Resume" if state.can_resume else "Start")
         self.start.set_sensitive(state.can_start or state.can_resume)
         self.stop.set_sensitive(state.can_stop)
-        self.target_button.set_sensitive(state.manual is not None)
-        self.target_caption.set_label("Target ›" if state.manual else "Target")
+        can_heat = state.manual is not None and not self.locked
+        self.target_button.set_sensitive(can_heat)
+        self.target_caption.set_label("Target ›" if can_heat else "Target")
         page = self.pages.get_visible_child_name()
         if (page == "profiles" and not state.can_start) or (page == "heat" and not state.manual):
             self.show_page("dashboard")
@@ -587,7 +632,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.bar.update("progress", weights, hold.stage, hold.fraction)
             remaining = f"{countdown(hold.seconds_left)} left"
             if not detail:
-                ends = clock_time(now + timedelta(seconds=hold.seconds_left))
+                ends = clock_time(now + timedelta(seconds=hold.seconds_left), self.preferences.clock)
                 detail = f"{int(hold.fraction * 100)}% · Ends {ends}" if hold.seconds_left else "100%"
         else:
             if reading.phase == "Heating" and reading.target is not None:

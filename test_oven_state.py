@@ -11,6 +11,10 @@ class ClockTimeTests(unittest.TestCase):
         self.assertEqual(clock_time(datetime(2026, 12, 10, 12, 0)), "12:00 PM")
         self.assertEqual(clock_time(datetime(2026, 12, 10, 22, 14)), "10:14 PM")
 
+    def test_formats_twenty_four_hour_time(self):
+        self.assertEqual(clock_time(datetime(2026, 12, 10, 0, 5), "24-hour"), "0:05")
+        self.assertEqual(clock_time(datetime(2026, 12, 10, 22, 14), "24-hour"), "22:14")
+
 
 if __name__ == "__main__":
     unittest.main()

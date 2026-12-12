@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
 from appearance import COLORS, STYLES
+from manual_entry import PRESETS
 
 CHOICES = {
     "rotate_180": (None, False, True),
@@ -15,6 +16,8 @@ CHOICES = {
     "accent_color": tuple(COLORS),
     "readout": ("Segments", "Text"),
     "unit": ("C", "F"),
+    "clock": ("12-hour", "24-hour"),
+    "lock_minutes": (0, 1, 5, 15),
     "finish_alert": (True, False),
     "cool_alert": (0, 40, 50, 60),
 }
@@ -30,6 +33,9 @@ class Preferences:
     accent_color: str = "Amber"
     readout: str = "Segments"
     unit: str = "C"
+    clock: str = "12-hour"
+    lock_minutes: int = 0  # Lock after this long without a touch, or 0 for never.
+    hold_presets: tuple[int, ...] = PRESETS  # Minutes.
     finish_alert: bool = True
     cool_alert: int = 0  # Degrees C, or 0 for off.
 
@@ -37,6 +43,9 @@ class Preferences:
 def valid(name, value):
     if name == "brightness":
         return value is None or (type(value) is int and 10 <= value <= 100)
+    if name == "hold_presets":
+        return (type(value) in (list, tuple) and len(value) == len(PRESETS)
+                and all(type(minutes) is int and 1 <= minutes < 100 * 60 for minutes in value))
     return any(value == choice and type(value) is type(choice) for choice in CHOICES[name])
 
 
@@ -54,8 +63,10 @@ def load():
     if not isinstance(saved, dict):
         return Preferences()
     names = [field.name for field in fields(Preferences)]
-    return replace(Preferences(), **{name: saved[name] for name in names
-                                     if name in saved and valid(name, saved[name])})
+    chosen = {name: saved[name] for name in names if name in saved and valid(name, saved[name])}
+    if "hold_presets" in chosen:
+        chosen["hold_presets"] = tuple(chosen["hold_presets"])
+    return replace(Preferences(), **chosen)
 
 
 def save(preferences):

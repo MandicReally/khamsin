@@ -86,6 +86,7 @@
 .screen button.entry { padding: 4px 18px; }
 .screen button.entry.selected, .screen button.preset.selected { background: @accent_tint; border-color: @accent; }
 .entry.selected .entry-value { color: @accent; }
+.screen button.preset { padding: 0 4px; }
 .preset { min-height: 54px; font-size: 33px; }
 .screen button.key { min-height: 40px; min-width: 60px; padding: 0; font-size: 46px; }
 .screen button.key-word { font-size: 33px; }

@@ -41,6 +41,14 @@ def button(text, callback, style=None):
     return widget
 
 
+def on_hold(widget, callback):
+    """Call back after about a second of steady pressure. Taps still work as usual."""
+    press = Gtk.GestureLongPress()
+    press.set_delay_factor(2)
+    press.connect("pressed", lambda *_: callback())
+    widget.add_controller(press)
+
+
 def scroller(child):
     scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
     scroll.set_child(child)

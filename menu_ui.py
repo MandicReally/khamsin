@@ -14,6 +14,7 @@ import display
 import network
 import preferences
 from appearance import COLORS, STYLES
+from manual_entry import PRESETS
 from oven_state import degrees
 from widgets import box, button, clear, label, mark_selected, scroller, wrapped
 
@@ -27,10 +28,10 @@ KEYBOARDS = {
 TILES = (
     ("Wi-Fi", "Join a network", "wifi"),
     ("Display", "Brightness and colors", "display"),
+    ("Preferences", "Units, clock and lock", "general"),
     ("Oven status", "Door, fans and sensors", "status"),
     ("Alerts", "Run finished, cooldown", "alerts"),
-    ("System", "Address and versions", "system"),
-    ("Power", "Restart or shut down", "power"),
+    ("System", "Restart or shut down", "system"),
 )
 POWER = {
     "app": ("Restart Khamsin", "The screen goes dark for a moment. A run in progress keeps going."),
@@ -69,6 +70,7 @@ class MenuPages:
         self.pending_power = None
         for name, make in (("menu", self.make_menu), ("wifi", self.make_wifi), ("password", self.make_password),
                            ("display", self.make_display), ("colors", self.make_colors),
+                           ("general", self.make_general),
                            ("status", self.make_status),
                            ("alerts", self.make_alerts), ("system", self.make_system), ("power", self.make_power),
                            ("confirm", self.make_confirm), ("fault", self.make_fault),
@@ -94,7 +96,7 @@ class MenuPages:
         grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, row_homogeneous=True)
         grid.set_vexpand(True)
         openers = {"wifi": self.open_wifi, "display": self.open_display, "status": self.open_status,
-                   "system": self.open_system, "power": self.open_power}
+                   "system": self.open_system}
         for index, (title, note, name) in enumerate(TILES):
             content = box(vertical=True, spacing=3)
             content.set_valign(Gtk.Align.CENTER)
@@ -327,8 +329,25 @@ class MenuPages:
         self.dim_choice = self.cycle("dim_minutes", lambda minutes: f"{minutes} min" if minutes else "Never")
         row, _ = self.setting_row("Dim when idle", "Never dims during a run. Touch to wake.", self.dim_choice)
         rows.append(row)
-        row, _ = self.setting_row("Units", "", self.cycle("unit", lambda unit: f"°{unit}"))
-        rows.append(row)
+        page.append(scroller(rows))
+        return page
+
+    def make_general(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Preferences"))
+        rows = box(vertical=True, spacing=8)
+        reset = button("Reset", lambda _: self.set_preference(hold_presets=PRESETS), "cycle")
+        self.cycles.append(lambda: reset.set_sensitive(self.preferences.hold_presets != PRESETS))
+        for title, note, control in (
+                ("Units", "", self.cycle("unit", lambda unit: f"°{unit}")),
+                ("Clock", "", self.cycle("clock", str)),
+                ("Screen lock", "Locks when idle. Stop always works.",
+                 self.cycle("lock_minutes", lambda minutes: f"{minutes} min" if minutes else "Off")),
+                ("Hold presets", "On Manual heat, enter a hold time, then press and hold the button to change.",
+                 reset)):
+            row, text = self.setting_row(title, note, control)
+            text.set_visible(bool(note))
+            rows.append(row)
         page.append(scroller(rows))
         return page
 
@@ -436,9 +455,9 @@ class MenuPages:
 
     # Oven status
 
-    def make_rows(self, title, back="menu"):
+    def make_rows(self, title, action=None):
         page = box(vertical=True, style="page")
-        page.append(self.title_row(title, back))
+        page.append(self.title_row(title, action=action))
         note = wrapped(style="note")
         page.append(note)
         rows = box(vertical=True, spacing=8)
@@ -514,7 +533,7 @@ class MenuPages:
     # System
 
     def make_system(self):
-        page, self.system_note, self.system_rows = self.make_rows("System")
+        page, self.system_note, self.system_rows = self.make_rows("System", button("Power", lambda _: self.open_power(), "back"))
         return page
 
     def open_system(self):
@@ -535,7 +554,7 @@ class MenuPages:
 
     def make_power(self):
         page = box(vertical=True, style="page")
-        page.append(self.title_row("Power"))
+        page.append(self.title_row("Power", back="system"))
         self.power_note = wrapped(style="note")
         page.append(self.power_note)
         self.power_buttons = {}
@@ -617,6 +636,9 @@ class MenuPages:
         self.fault_recover.add_css_class("action")
         actions.append(self.fault_recover)
         page.append(actions)
+        self.fault_actions = actions
+        self.fault_unlock = self.unlock_button()
+        page.append(self.fault_unlock)
         return page
 
     def show_fault(self, state, when):

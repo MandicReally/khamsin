@@ -85,13 +85,18 @@ Tap **☰** on the home screen.
 | Screen | What it does | Needs |
 |---|---|---|
 | Wi-Fi | Join, rejoin or change networks with an on-screen keyboard. Hidden networks and company logins are not supported. | NetworkManager |
-| Display | Rotate 180°, brightness, dim when idle, °C or °F. **Colors** opens the interface style (Digital or Modern), temperature digits, temperature color and highlight color | X11 for rotation, a Linux backlight for brightness and dimming |
+| Display | Rotate 180°, brightness, dim when idle. **Colors** opens the interface style (Digital or Modern), temperature digits, temperature color and highlight color | X11 for rotation, a Linux backlight for brightness and dimming |
+| Preferences | °C or °F, 12-hour or 24-hour clock, screen lock and hold presets | |
 | Oven status | Door, fans and temperatures that Klipper reports | Moonraker |
 | Alerts | Fill the screen when a run finishes or the chamber cools | |
-| System | IP address and versions | |
+| System | IP address and versions. **Power** opens the power screen. | |
 | Power | Restart the app or Klipper, reboot or shut down the Pi. Refused during a run or while a heater target is set. | `--enable-controls` |
 
 Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/khamsin/settings.json`. Klipper always works in °C.
+
+The screen lock turns on after the idle time you choose and whenever the app starts. While locked, only **Stop**, **OK** and **Hold to unlock** respond. It guards against bumps and curious hands, not intruders: there is no PIN, and Mainsail can still control the oven.
+
+To change one of the four hold presets, enter a hold time under **Target**, then press and hold a preset button for a second.
 
 While the app joins a network, the password is briefly visible to other users logged in to the Pi, because it is passed to the `nmcli` command. NetworkManager then stores it as usual.
 
