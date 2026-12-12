@@ -16,6 +16,7 @@ SCENES = (
     ("idle", "Idle"),
     ("heating", "Heating"),
     ("hold", "Drying hold"),
+    ("paused", "Door pause"),
     ("anneal", "Annealing hold"),
     ("cooling", "Cooling"),
     ("complete", "Complete"),
@@ -38,6 +39,7 @@ class OvenSimulation:
         self.profile = PROFILES[0]
         self.started_at = None
         self.stopped_at = None
+        self.paused_at = None
         self.initial_temperature = AMBIENT
         self.stop_temperature = AMBIENT
         self.last_reading = None
@@ -55,8 +57,11 @@ class OvenSimulation:
             return Reading("Cooling", self.cooling_temperature(self.stop_temperature, elapsed))
         if self.started_at is None:
             return Reading("Idle", AMBIENT)
+        if self.paused_at is not None:
+            return Reading("Paused", self.run_reading(self.paused_at - self.started_at).temperature)
+        return self.run_reading(self.clock() - self.started_at)
 
-        elapsed = self.clock() - self.started_at
+    def run_reading(self, elapsed):
         previous_target = self.initial_temperature
         for stage, hold in enumerate(self.profile.holds, start=1):
             if elapsed < WARMUP:
@@ -87,6 +92,7 @@ class OvenSimulation:
         }.get(reading.phase, "")
         can_start = self.can_start(reading)
         return Dashboard(reading, self.profile, can_start, self.can_stop(reading), detail=detail,
+                         can_resume=self.can_resume(),
                          manual=MANUAL_LIMITS if can_start else None)
 
     @staticmethod
@@ -102,8 +108,16 @@ class OvenSimulation:
         return (
             self.last_reading is None
             and self.stopped_at is None
-            and reading.phase in {"Heating", "Holding", "Cooling"}
+            and reading.phase in {"Heating", "Holding", "Cooling", "Paused"}
         )
+
+    def can_resume(self):
+        return self.paused_at is not None and self.last_reading is None
+
+    def resume(self):
+        if self.can_resume():
+            self.started_at += self.clock() - self.paused_at
+            self.paused_at = None
 
     def choose(self, profile):
         reading = self.reading()
@@ -131,6 +145,7 @@ class OvenSimulation:
             self.stop_temperature = reading.temperature
             self.stopped_at = self.clock()
             self.started_at = None
+            self.paused_at = None
 
     def reconnect(self):
         self.last_reading = None
@@ -140,12 +155,14 @@ class OvenSimulation:
         self.fault_temperature = None
         self.started_at = None
         self.stopped_at = None
+        self.paused_at = None
         self.initial_temperature = AMBIENT
         self.profile = PROFILES[2] if scene == "anneal" else PROFILES[0]
         stage_length = WARMUP + HOLD + HOLD_END
         offsets = {
             "heating": WARMUP / 2,
             "hold": WARMUP + HOLD / 5,
+            "paused": WARMUP + HOLD / 5,
             "anneal": stage_length + WARMUP + HOLD / 2,
             "cooling": stage_length + COOLDOWN / 3,
             "complete": stage_length + COOLDOWN,
@@ -153,6 +170,8 @@ class OvenSimulation:
         }
         if scene in offsets:
             self.started_at = self.clock() - offsets[scene]
+        if scene == "paused":
+            self.paused_at = self.clock()
         if scene == "fault":
             self.fault_temperature = 108
         if scene == "disconnected":

@@ -129,7 +129,7 @@ class OvenWindow(Gtk.ApplicationWindow):
             choice = button(name, lambda _, scene=scene: self.set_scene(scene, menu), "scenario")
             scenarios.attach(choice, index % 2, index // 2, 1, 1)
         self.reconnect = button("Reconnect", lambda _: self.set_scene("reconnect", menu), "scenario")
-        scenarios.attach(self.reconnect, 0, len(SCENES) // 2, 2, 1)
+        scenarios.attach(self.reconnect, 0, (len(SCENES) + 1) // 2, 2, 1)
         menu.set_child(scenarios)
         modes.set_popover(menu)
         modes.set_valign(Gtk.Align.CENTER)
@@ -157,7 +157,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         chevron.set_valign(Gtk.Align.CENTER)
         content.append(chevron)
         self.pick.set_child(content)
-        self.start = button("Start", lambda _: self.run_command(self.oven.start), "start")
+        self.start = button("Start", self.start_or_resume, "start")
         self.stop = button("Stop", lambda _: self.run_command(self.oven.stop), "stop")
         self.start.add_css_class("action")
         self.stop.add_css_class("action")
@@ -430,6 +430,11 @@ class OvenWindow(Gtk.ApplicationWindow):
             self.oven.load_scene(scene)
         self.refresh()
 
+    def start_or_resume(self, _):
+        # Act on what the button said when it was tapped, never on a newer state.
+        resume = self.previous_state is not None and self.previous_state.can_resume
+        self.run_command(self.oven.resume if resume else self.oven.start)
+
     def run_command(self, command):
         command()
         self.refresh()
@@ -483,6 +488,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         phase_style = {
             "Heating": "hot",
             "Holding": "hot",
+            "Paused": "hot",
             "Cooling": "cool",
             "Complete": "cool",
             "Fault": "alarm",
@@ -515,7 +521,8 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.show_progress(state, now)
 
         self.pick.set_sensitive(state.can_start)
-        self.start.set_sensitive(state.can_start)
+        self.start.set_label("Resume" if state.can_resume else "Start")
+        self.start.set_sensitive(state.can_start or state.can_resume)
         self.stop.set_sensitive(state.can_stop)
         self.target_button.set_sensitive(state.manual is not None)
         self.target_caption.set_label("Target ›" if state.manual else "Target")
@@ -551,6 +558,8 @@ class OvenWindow(Gtk.ApplicationWindow):
                 remaining = f"{total} hold" if len(planned) == 1 else f"{total} of holds"
             if not detail and state.can_start:
                 detail = "Ready"
+            elif not detail and state.can_resume:
+                detail = "Tap Resume to continue"
         self.remaining.set_label(remaining)
         self.remaining.set_css_classes(["remaining", "muted"] if muted else ["remaining"])
         self.remaining.set_visible(bool(remaining))

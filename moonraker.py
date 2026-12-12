@@ -147,6 +147,12 @@ class MoonrakerClient:
         script = f"OVEN_MANUAL_HEAT TARGET={int(target)} SECONDS={int(minutes) * 60}"
         self.command("/printer/gcode/script", {"script": script})
 
+    def resume(self):
+        status = self.read()
+        if mapping(status.get("print_stats")).get("state") != "paused":
+            raise Unavailable("Waiting", "The run is no longer paused.")
+        self.command("/printer/print/resume")
+
     def check_idle(self):
         status = self.read()
         state = mapping(status.get("print_stats")).get("state")
@@ -322,6 +328,7 @@ class MoonrakerOven:
                 detail = "Waiting for Klipper job status."
 
         can_stop = self.enable_controls and active
+        can_resume = self.enable_controls and state == "paused"
         if temperature is None:
             # An active job can still be cancelled when the sensor reading is missing.
             return Dashboard(Reading("Sensor missing", self.current.reading.temperature),
@@ -331,7 +338,7 @@ class MoonrakerOven:
         can_start = ready and profile is not None
         return Dashboard(Reading(phase, round(temperature), round(target) if target and target > 0 else None,
                                  progress), profile, can_start, can_stop, detail=detail,
-                         manual=manual_limits(manual) if ready else None)
+                         can_resume=can_resume, manual=manual_limits(manual) if ready else None)
 
     def choose(self, profile):
         if self.dashboard().can_start and profile in self.profiles:
@@ -353,12 +360,16 @@ class MoonrakerOven:
             self.current = replace(self.current, profile=self.selected)
             self.send("Start", self.client.heat, target, minutes)
 
+    def resume(self):
+        if self.dashboard().can_resume:
+            self.send("Resume", self.client.resume)
+
     def stop(self):
         if self.dashboard().can_stop:
             self.send("Stop", self.client.stop)
 
     def send(self, name, command, *args):
         self.poll = None  # Discard any snapshot that precedes the command.
-        self.current = replace(self.current, can_start=False, can_stop=False, manual=None)
+        self.current = replace(self.current, can_start=False, can_stop=False, can_resume=False, manual=None)
         self.command_error = ""
         self.pending_command = (name, self.worker.submit(command, *args))

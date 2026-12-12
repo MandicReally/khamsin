@@ -40,6 +40,21 @@ Tap **Target** to enter any temperature and hold time without a G-code file. Kli
 
 The hold starts within 2 °C of the target. The countdown stops while the job is paused or the chamber is more than 10 °C below target. The run ends with an error and the heater off after two hours in total below temperature. It refuses to start while `[gcode_button door]`, if you have one, reads open.
 
+If opening the door pauses the job in your configuration, **Start** becomes **Resume**. Close the door and tap it to reheat and continue. For this to work, your `RESUME` macro must restore the heater target.
+
+### Raising the temperature limit
+
+Manual heat stops at 230 °C by default. Two settings control how hot the oven may go, and both need a Klipper restart:
+
+1. `max_temp` under `[heater_generic chamber]` in `printer.cfg`. Klipper shuts down if the chamber reads above it.
+2. `variable_max_target` in `oven-manual-heat.cfg`. This is the highest target the touchscreen accepts.
+
+Keep `max_temp` comfortably above `variable_max_target`, because the chamber overshoots its target. The oven this was built for uses 250 and 230. With the two set too close together, a normal overshoot can shut Klipper down during a run.
+
+Before raising either one, confirm that the sensor, its wiring and amplifier, the heater, fan, door seals, insulation and nearby electronics are rated for the higher temperature. Match the independent over-temperature cutoff to the new limit, and watch the first run. These limits apply to manual heat. G-code recipes are limited only by `max_temp`.
+
+The display shows three digits, so it cannot go past 999 °C. Kilns are not supported: manual heat has no controlled ramps.
+
 This is software control. An oven still needs a hardware E-stop and an independent over-temperature cutoff.
 
 ## Rotate the display

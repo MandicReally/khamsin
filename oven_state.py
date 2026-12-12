@@ -74,4 +74,5 @@ class Dashboard:
     can_stop: bool = False
     stale: bool = False
     detail: str = ""
+    can_resume: bool = False
     manual: ManualLimits | None = None  # Set only while manual heat can start.

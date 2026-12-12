@@ -51,6 +51,20 @@ class StopAndRestartTests(unittest.TestCase):
         self.now += WARMUP
         self.assertEqual(self.oven.dashboard().reading.hold.seconds_left, 1800)
 
+    def test_resume_continues_where_the_run_paused(self):
+        self.oven.load_scene("hold")
+        left = self.oven.dashboard().reading.hold.seconds_left
+        self.oven.load_scene("paused")
+        self.now += 100
+        state = self.oven.dashboard()
+        self.assertEqual((state.reading.phase, state.can_resume, state.can_stop), ("Paused", True, True))
+        self.oven.resume()
+        self.assertEqual(self.oven.dashboard().reading.hold.seconds_left, left)
+        self.oven.load_scene("paused")
+        self.oven.stop()
+        self.assertFalse(self.oven.dashboard().can_resume)
+        self.assertEqual(self.oven.dashboard().reading.phase, "Cooling")
+
     def test_stopped_run_still_settles_at_ambient(self):
         self.stop_warm("ASA")
         self.now += COOLDOWN

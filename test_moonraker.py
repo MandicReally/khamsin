@@ -45,6 +45,13 @@ class FakeMoonraker(BaseHTTPRequestHandler):
             self.server.commands.append(("stop",))
             self.server.idle(state="cancelled")
             self.reply("ok")
+        elif path.path == "/printer/print/resume":
+            self.server.commands.append(("resume",))
+            if self.server.refusal:
+                self.reply_error(self.server.refusal)
+                return
+            self.server.active()
+            self.reply("ok")
         elif path.path == "/printer/gcode/script":
             script = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["script"]
             self.server.commands.append(("script", script))
@@ -227,6 +234,43 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         read_only = self.backend()
         self.assertIsNone(self.wait_for(read_only, "Idle").manual)
         read_only.heat(110, 90)
+        self.assertFalse(self.server.commands)
+
+    def pause(self):
+        self.server.active()
+        self.server.status["print_stats"]["state"] = "paused"
+        self.server.status[CHAMBER]["target"] = 0
+
+    def test_resume_is_offered_only_while_paused(self):
+        self.pause()
+        read_only = self.backend()
+        self.assertFalse(self.wait_for(read_only, "Paused").can_resume)
+        read_only.resume()
+        oven = self.backend(controls=True)
+        paused = self.wait_for(oven, "Paused")
+        self.assertEqual((paused.can_resume, paused.can_stop, paused.can_start), (True, True, False))
+        oven.resume()
+        oven.resume()
+        self.assertFalse(self.wait_for(oven, "Holding").can_resume)
+        self.assertEqual(self.server.commands, [("resume",)])
+
+    def test_resume_rechecks_and_reports_an_open_door(self):
+        self.pause()
+        self.server.refusal = ("Error evaluating 'gcode_macro SET_HEATER_TEMPERATURE:gcode': "
+                               "gcode.CommandError: Close the oven door before heating")
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Paused")
+        oven.resume()
+        deadline = time.monotonic() + 3
+        # Resume unlocks again on the next status update, with the reason still showing.
+        while not (oven.dashboard().can_resume
+                   and oven.dashboard().detail == "Close the oven door before heating"):
+            self.assertLess(time.monotonic(), deadline, oven.dashboard().detail)
+            time.sleep(0.01)
+        self.server.commands.clear()
+        self.server.idle(state="cancelled")
+        oven.resume()
+        self.wait_for(oven, "Stopped")
         self.assertFalse(self.server.commands)
 
     def test_missing_hold_status_never_invents_a_timer(self):
