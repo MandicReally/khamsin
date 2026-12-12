@@ -36,6 +36,14 @@ def rounded(cr, x, y, width, height, radius):
     cr.close_path()
 
 
+def show_bold(cr, text, font_size):
+    """Draw text twice, slightly apart, to match the stylesheet's bold look."""
+    x, y = cr.get_current_point()
+    cr.show_text(text)
+    cr.move_to(x + max(1, font_size * 0.03), y)
+    cr.show_text(text)
+
+
 class SegmentReadout(Gtk.DrawingArea):
     """Three fixed, right-aligned digit slots with unlit segments drawn as dark ghosts."""
 
@@ -73,11 +81,11 @@ class SegmentReadout(Gtk.DrawingArea):
         cr.set_font_size(100 * size)
         baseline = height / 2 - (digit.y_bearing + digit.height / 2) * size
         cr.move_to(4 + widest * size - cr.text_extents(text).x_advance, baseline)
-        cr.show_text(text)
+        show_bold(cr, text, 100 * size)
         cr.set_font_size(30 * size)
         top = baseline + digit.y_bearing * size
         cr.move_to(4 + (widest + 10) * size, top - cr.text_extents(unit).y_bearing)
-        cr.show_text(unit)
+        show_bold(cr, unit, 30 * size)
 
     def draw(self, _area, cr, width, height):
         lit = seg.hex_rgb(self.theme.stale if self.stale else self.theme.lit)
@@ -136,7 +144,7 @@ class SegmentReadout(Gtk.DrawingArea):
         digits = seg.SLOTS * seg.WIDTH + (seg.SLOTS - 1) * seg.GAP
         cr.move_to((seg.PAD + digits + seg.SLANT + seg.UNIT_SPACE) * size, top - extents.y_bearing)
         cr.set_source_rgb(*lit)
-        cr.show_text(unit)
+        show_bold(cr, unit, seg.UNIT_SIZE * size)
 
 
 class HoldBar(Gtk.DrawingArea):

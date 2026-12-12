@@ -25,9 +25,9 @@ KEYBOARDS = {
 }
 TILES = (
     ("Wi-Fi", "Join a network", "wifi"),
-    ("Display", "Brightness, rotation, colors", "display"),
+    ("Display", "Brightness and colors", "display"),
     ("Oven status", "Door, fans and sensors", "status"),
-    ("Alerts", "Run finished, chamber cooled", "alerts"),
+    ("Alerts", "Run finished, cooldown", "alerts"),
     ("System", "Address and versions", "system"),
     ("Power", "Restart or shut down", "power"),
 )
@@ -141,7 +141,10 @@ class MenuPages:
             name = label(item.ssid, "row-name")
             name.set_ellipsize(Pango.EllipsizeMode.END)
             row.append(name)
-            note = label(item.note, "ok" if item.active else "summary")
+            note = label(item.note, "summary")
+            if item.active:
+                note.add_css_class("ok")
+            note.set_ellipsize(Pango.EllipsizeMode.END)
             note.set_hexpand(True)
             row.append(note)
             row.append(label("▂▄▆█"[:item.bars], "signal"))
@@ -173,7 +176,7 @@ class MenuPages:
         if isinstance(problem, network.PasswordNeeded) and item.security:
             self.scan_wifi(False, str(problem))
             if self.pages.get_visible_child_name() == "wifi":
-                self.ask_password(item, str(problem))
+                self.ask_password(item, "Password didn't work")
             return
         self.scan_wifi(False, str(problem) if problem else f"Connected to {item.ssid}")
 
@@ -280,8 +283,7 @@ class MenuPages:
         names.set_hexpand(True)
         names.set_valign(Gtk.Align.CENTER)
         names.append(label(title, "setting"))
-        text = label(note, "summary")
-        text.set_ellipsize(Pango.EllipsizeMode.END)
+        text = wrapped(note, "summary")
         names.append(text)
         row.append(names)
         control.set_valign(Gtk.Align.CENTER)
@@ -313,7 +315,7 @@ class MenuPages:
 
         self.brightness = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
         self.brightness.set_draw_value(False)
-        self.brightness.set_size_request(340, 44)
+        self.brightness.set_size_request(300, 44)
         self.setting_brightness = False
         self.brightness.connect("value-changed", self.on_brightness)
         row, self.brightness_note = self.setting_row("Brightness", "", self.brightness)

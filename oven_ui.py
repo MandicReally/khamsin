@@ -32,7 +32,6 @@ from simulation import SCENES, OvenSimulation
 from widgets import Background, box, button, label, mark_selected, scroller
 
 DIM_PERCENT = 5
-WIDE_PAGES = {"dashboard", "profiles"}  # Pages that keep the status strip.
 OFFLINE_PHASES = {"Disconnected", "Access denied"}
 
 
@@ -208,7 +207,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         return self.chamber
 
     def make_job(self):
-        job = box(vertical=True, spacing=9, style="card")
+        job = box(vertical=True, spacing=6, style="card")
         job.add_css_class("job")
         heading = box(spacing=12)
         names = box(spacing=12)
@@ -252,10 +251,10 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
 
     def make_picker(self):
         picker = box(vertical=True, style="page")
+        picker.append(self.title_row("Choose profile", back="dashboard"))
         panel = box(vertical=True, style="card")
         panel.add_css_class("picker")
         panel.set_vexpand(True)
-        panel.append(label("Choose profile", "picker-title"))
         choices = box(vertical=True, spacing=8)
         self.choices = []
         self.choice_summaries = []
@@ -273,8 +272,6 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.choices.append((profile, choice))
         panel.append(scroller(choices))
         picker.append(panel)
-        back = button("Back", lambda _: self.show_page("dashboard"), "action")
-        picker.append(back)
         return picker
 
     def make_manual_heat(self):
@@ -327,7 +324,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
 
     def show_page(self, name):
         self.pages.set_visible_child_name(name)
-        self.header.set_visible(name in WIDE_PAGES)
+        self.header.set_visible(name == "dashboard")
         if name == "dashboard":
             # Redraw at once, so a fault that is still present takes the screen back.
             self.previous_state = None

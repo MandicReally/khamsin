@@ -1,4 +1,4 @@
-/* VT323 is a pixel font with one weight. It is sharpest at 25 and 50 px. */
+/* VT323 runs small and has one weight, so sizes are large and a shadow draws every letter twice, one pixel apart. */
 @define-color accent #ff9414;
 @define-color accent_hover #ffa83d;
 @define-color accent_pressed #d97700;
@@ -11,9 +11,11 @@
     font-feature-settings: "liga" 0;  /* Keep the letters in "off" separate. */
 }
 
+.screen label { text-shadow: 1px 0 currentColor; }
+
 .screen { padding: 10px 14px 14px; }
 .header { margin-bottom: 8px; min-height: 26px; padding: 0 4px; }
-.link, .clock { color: #a3acb4; font-size: 25px; }
+.link, .clock { color: #a3acb4; font-size: 33px; }
 .link-dot { font-size: 12px; }
 .page, .actions { border-spacing: 10px; }
 
@@ -21,7 +23,7 @@
     background: #0b0d10;
     border: 1px solid #2c333a;
     border-radius: 12px;
-    padding: 12px 18px 14px;
+    padding: 8px 18px;
 }
 
 /* The temperature sits in a darker, recessed panel, like an LED display window. */
@@ -29,18 +31,18 @@
     background: #000000;
     border-color: #2c333a;
     box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.55);
-    padding: 12px 20px 14px 16px;
+    padding: 8px 16px;
 }
 
 .caption {
     color: #d0d6db;
-    font-size: 19px;
+    font-size: 26px;
     letter-spacing: 1px;
     text-transform: uppercase;
 }
 
-.target { font-size: 50px; }
-.screen button.target-button { padding: 8px 16px; min-width: 132px; }
+.target { font-size: 62px; }
+.screen button.target-button { padding: 2px 14px; min-width: 132px; }
 .hot { color: @accent; }
 .cool { color: #2fe0c0; }
 .alarm { color: #ff5548; }
@@ -50,17 +52,16 @@
     background: #5c0d10;
     border-radius: 5px;
     color: #ffffff;
-    font-size: 19px;
-    padding: 3px 7px;
+    font-size: 26px;
+    padding: 0 7px;
 }
 
-.recipe { font-size: 38px; }
-.phase { font-size: 38px; }
-.summary { color: #d0d6db; font-size: 25px; }
-.bar-text { color: #a3acb4; font-size: 25px; }
-.footer { min-height: 36px; }
-.remaining { font-size: 38px; }
-.detail { color: #d0d6db; font-size: 25px; }
+.recipe { font-size: 46px; }
+.phase { font-size: 46px; }
+.summary { color: #d0d6db; font-size: 33px; }
+.bar-text { color: #a3acb4; font-size: 33px; }
+.remaining { font-size: 46px; }
+.detail { color: #d0d6db; font-size: 33px; }
 
 .screen button, .screen .simulation > button {
     background: #171b20;
@@ -80,42 +81,43 @@
 
 .screen .simulation > button {
     min-height: 26px;
-    font-size: 19px;
+    font-size: 26px;
     color: #d0d6db;
     padding: 0 10px;
 }
 
 .screen button.menu { min-width: 48px; min-height: 40px; font-size: 24px; }
 .title-row { min-height: 48px; }
-.screen button.back { min-width: 100px; min-height: 48px; font-size: 25px; }
-.entry-value { font-size: 50px; }
+.screen button.back { min-width: 100px; min-height: 48px; font-size: 33px; }
+.entry-value { font-size: 62px; }
 .screen button.entry { padding: 4px 18px; }
 .screen button.entry.selected, .screen button.preset.selected { background: @accent_tint; border-color: @accent; }
 .entry.selected .entry-value { color: @accent; }
-.preset { min-height: 54px; font-size: 25px; }
-.screen button.key { min-height: 40px; min-width: 60px; padding: 0; font-size: 38px; }
-.screen button.key-word { font-size: 25px; }
-.setting { font-size: 31px; }
+.preset { min-height: 54px; font-size: 33px; }
+.screen button.key { min-height: 40px; min-width: 60px; padding: 0; font-size: 46px; }
+.screen button.key-word { font-size: 33px; }
+.setting { font-size: 40px; }
 .screen switch { min-width: 76px; min-height: 40px; border-radius: 22px; background: #242a31; border: 1px solid #56616b; }
 .screen switch:checked { background: @accent; border-color: @accent; }
 .screen switch > slider { min-width: 36px; min-height: 36px; border-radius: 20px; background: #ffffff; }
 
 /* Menu screens */
 .screen button.tile { padding: 8px 20px; }
-.tile-name { font-size: 38px; }
-.note { color: #d0d6db; font-size: 25px; padding: 0 4px; }
-.row-name { font-size: 31px; }
-.row-value { font-size: 25px; color: #d0d6db; }
+.tile-name { font-size: 46px; }
+.note { color: #d0d6db; font-size: 33px; padding: 0 4px; }
+.row-name { font-size: 40px; }
+.summary.ok { color: #19d67c; }
+.row-value { font-size: 33px; color: #d0d6db; }
 .signal { font-size: 20px; }
 .setting-row { min-height: 50px; padding: 7px 16px; }
-.screen button.cycle { min-width: 120px; min-height: 48px; font-size: 25px; }
-.screen button.wide { min-height: 56px; font-size: 31px; }
-.screen button.title-action { min-width: 110px; min-height: 48px; font-size: 25px; }
+.screen button.cycle { min-width: 120px; min-height: 48px; font-size: 33px; }
+.screen button.wide { min-height: 56px; font-size: 40px; }
+.screen button.title-action { min-width: 110px; min-height: 48px; font-size: 33px; }
 .password {
     background: @accent_tint;
     border: 2px solid @accent;
     border-radius: 10px;
-    font-size: 38px;
+    font-size: 46px;
     min-height: 44px;
     padding: 0 16px;
 }
@@ -128,21 +130,21 @@
 .screen scale highlight { min-height: 12px; border-radius: 6px; background: @accent; }
 .screen scale slider { min-width: 34px; min-height: 34px; margin: -11px; border-radius: 20px; background: #ffffff; }
 .message { padding: 22px 28px; }
-.message-title { font-size: 50px; }
-.message-text { font-size: 31px; color: #d0d6db; }
+.message-title { font-size: 62px; }
+.message-text { font-size: 40px; color: #d0d6db; }
 .fault { border: 3px solid #e0313c; }
 .fault .message-title { color: #ff5548; }
-.fault-reason { font-size: 38px; }
+.fault-reason { font-size: 46px; }
 
 popover > contents { background: #0b0d10; border: 1px solid #56616b; }
 .scenarios { padding: 4px; }
-.scenario { min-height: 42px; font-size: 25px; }
-.action { min-height: 64px; font-size: 31px; }
+.scenario { min-height: 42px; font-size: 33px; }
+.action { min-height: 64px; font-size: 40px; }
 button.start, button.stop { min-width: 150px; }
 .screen button.pick { padding: 0 18px; }
-.pick .caption { font-size: 19px; }
-.pick-name { font-size: 31px; }
-.chevron { color: #a3acb4; font-size: 38px; }
+.pick .caption { font-size: 26px; }
+.pick-name { font-size: 38px; }
+.chevron { color: #a3acb4; font-size: 46px; }
 .screen button.start { background: @accent; border-color: @accent; color: @accent_ink; }
 .screen button.start:hover { background: @accent_hover; }
 .screen button.start:active { background: @accent_pressed; }
@@ -150,10 +152,10 @@ button.start, button.stop { min-width: 150px; }
 .screen button.stop:hover { background: #c21823; }
 .screen button.stop:active { background: #7d0a12; }
 /* Every disabled action, Stop included, drops to the same muted look so it never reads as pressable. */
-.screen button.action:disabled { background: #070809; border-color: #20252a; color: #59626a; }
+.screen button.action:disabled, .screen button.title-action:disabled { background: #070809; border-color: #20252a; color: #59626a; }
 .screen button.action:disabled label { color: #59626a; }
 .picker { border-spacing: 8px; }
-.picker-title { font-size: 38px; }
+.picker-title { font-size: 46px; }
 .choice { min-height: 57px; }
 .screen button.choice.selected { background: @accent_tint; border-color: @accent; }
 
@@ -161,34 +163,33 @@ button.start, button.stop { min-width: 150px; }
 .compact .header { margin-bottom: 6px; }
 .compact .page, .compact .actions { border-spacing: 8px; }
 .compact .card { padding: 10px 12px; }
-.compact .recipe { font-size: 31px; }
-.compact .phase { font-size: 25px; }
-.compact .summary, .compact .bar-text { font-size: 25px; }
-.compact .footer { min-height: 28px; }
-.compact .remaining { font-size: 31px; }
-.compact .detail { font-size: 25px; }
-.compact .target { font-size: 38px; }
-.compact .action { min-height: 50px; font-size: 25px; }
-.compact .pick-name { font-size: 25px; }
+.compact .recipe { font-size: 40px; }
+.compact .phase { font-size: 33px; }
+.compact .summary, .compact .bar-text { font-size: 33px; }
+.compact .remaining { font-size: 40px; }
+.compact .detail { font-size: 33px; }
+.compact .target { font-size: 46px; }
+.compact .action { min-height: 50px; font-size: 33px; }
+.compact .pick-name { font-size: 33px; }
 .compact .start, .compact .stop { min-width: 90px; }
 .compact .choice { min-height: 46px; }
 
 .portrait { padding: 12px; }
-.portrait .action { min-height: 60px; font-size: 25px; }
-.portrait .pick-name { font-size: 25px; }
+.portrait .action { min-height: 60px; font-size: 33px; }
+.portrait .pick-name { font-size: 33px; }
 .portrait .start, .portrait .stop { min-width: 80px; }
 
 .large { padding: 16px 24px 24px; }
 .large .header { margin-bottom: 12px; }
 .large .page, .large .actions { border-spacing: 14px; }
 .large .card { padding: 18px 24px 20px; }
-.large .recipe { font-size: 50px; }
-.large .phase { font-size: 38px; }
-.large .remaining { font-size: 50px; }
-.large .detail { font-size: 31px; }
-.large .target { font-size: 50px; }
-.large .action { min-height: 76px; font-size: 31px; }
-.large .pick-name { font-size: 31px; }
+.large .recipe { font-size: 62px; }
+.large .phase { font-size: 46px; }
+.large .remaining { font-size: 62px; }
+.large .detail { font-size: 40px; }
+.large .target { font-size: 62px; }
+.large .action { min-height: 76px; font-size: 40px; }
+.large .pick-name { font-size: 40px; }
 .large .start, .large .stop { min-width: 170px; }
 
 /* When the target is locked it stays readable and just stops looking like a button. */
