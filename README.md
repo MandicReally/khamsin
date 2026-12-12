@@ -77,7 +77,7 @@ Tap **☰** on the home screen.
 | Screen | What it does | Needs |
 |---|---|---|
 | Wi-Fi | Join, rejoin or change networks with an on-screen keyboard. Hidden networks and company logins are not supported. | NetworkManager |
-| Display | Rotate 180°, brightness, dim when idle, color, readout style, °C or °F | X11 for rotation, a Linux backlight for brightness and dimming |
+| Display | Rotate 180°, brightness, dim when idle, °C or °F. **Colors** opens the interface style (Digital or Modern), temperature digits, temperature color and highlight color | X11 for rotation, a Linux backlight for brightness and dimming |
 | Oven status | Door, fans and temperatures that Klipper reports | Moonraker |
 | Alerts | Fill the screen when a run finishes or the chamber cools | |
 | System | IP address and versions | |
@@ -131,7 +131,7 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the color themes and font, `fonts/` holds the bundled font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
 
 ## License
 

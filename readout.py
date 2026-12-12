@@ -9,7 +9,6 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
 import segments as seg
-from appearance import FONT
 from oven_state import in_unit
 
 GLOW_STROKES = ((0.10, 0.08), (0.06, 0.12), (0.03, 0.18))  # (width per digit height, opacity)
@@ -36,8 +35,16 @@ def rounded(cr, x, y, width, height, radius):
     cr.close_path()
 
 
-def show_bold(cr, text, font_size):
-    """Draw text twice, slightly apart, to match the stylesheet's bold look."""
+def select_font(cr, font):
+    weight = cairo.FONT_WEIGHT_NORMAL if font == "VT323" else cairo.FONT_WEIGHT_BOLD
+    cr.select_font_face(font, cairo.FONT_SLANT_NORMAL, weight)
+
+
+def show_bold(cr, text, font_size, font):
+    """VT323 has no bold, so draw it twice, slightly apart, to match the stylesheet."""
+    if font != "VT323":
+        cr.show_text(text)
+        return
     x, y = cr.get_current_point()
     cr.show_text(text)
     cr.move_to(x + max(1, font_size * 0.03), y)
@@ -54,6 +61,7 @@ class SegmentReadout(Gtk.DrawingArea):
         self.stale = False
         self.unit = "C"
         self.style = "Segments"
+        self.font = "VT323"
         self.set_size_request(240, 90)
         self.set_draw_func(self.draw)
 
@@ -62,7 +70,8 @@ class SegmentReadout(Gtk.DrawingArea):
             self.value, self.stale = value, stale
             self.queue_draw()
 
-    def restyle(self, theme, style, unit):
+    def restyle(self, theme, style, unit, font):
+        self.font = font
         self.theme, self.style, self.unit = theme, style, unit
         self.queue_draw()
 
@@ -70,7 +79,7 @@ class SegmentReadout(Gtk.DrawingArea):
         """Draw the reading in the interface font, right-aligned so the last digit stays put."""
         text = "—" if self.value is None else str(in_unit(self.value, self.unit))
         unit = f"°{self.unit}"
-        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        select_font(cr, self.font)
         cr.set_font_size(100)
         widest, digit = cr.text_extents("000").x_advance, cr.text_extents("0")
         unit_width = cr.text_extents("°C").x_advance * 0.3
@@ -81,11 +90,11 @@ class SegmentReadout(Gtk.DrawingArea):
         cr.set_font_size(100 * size)
         baseline = height / 2 - (digit.y_bearing + digit.height / 2) * size
         cr.move_to(4 + widest * size - cr.text_extents(text).x_advance, baseline)
-        show_bold(cr, text, 100 * size)
+        show_bold(cr, text, 100 * size, self.font)
         cr.set_font_size(30 * size)
         top = baseline + digit.y_bearing * size
         cr.move_to(4 + (widest + 10) * size, top - cr.text_extents(unit).y_bearing)
-        show_bold(cr, unit, 30 * size)
+        show_bold(cr, unit, 30 * size, self.font)
 
     def draw(self, _area, cr, width, height):
         lit = seg.hex_rgb(self.theme.stale if self.stale else self.theme.lit)
@@ -93,7 +102,7 @@ class SegmentReadout(Gtk.DrawingArea):
             self.draw_text(cr, width, height, lit)
             return
         unit = f"°{self.unit}"
-        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        select_font(cr, self.font)
         cr.set_font_size(100)
         # The wider unit sets the size, so switching units never resizes the digits.
         unit_per_height = cr.text_extents("°C").x_advance / 100 * seg.UNIT_SIZE
@@ -144,7 +153,7 @@ class SegmentReadout(Gtk.DrawingArea):
         digits = seg.SLOTS * seg.WIDTH + (seg.SLOTS - 1) * seg.GAP
         cr.move_to((seg.PAD + digits + seg.SLANT + seg.UNIT_SPACE) * size, top - extents.y_bearing)
         cr.set_source_rgb(*lit)
-        show_bold(cr, unit, seg.UNIT_SIZE * size)
+        show_bold(cr, unit, seg.UNIT_SIZE * size, self.font)
 
 
 class HoldBar(Gtk.DrawingArea):

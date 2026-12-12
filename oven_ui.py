@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
 
-from appearance import THEMES, use_bundled_fonts
+from appearance import COLORS, STYLES, stylesheet, use_bundled_fonts
 
 use_bundled_fonts()
 
@@ -87,7 +87,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.set_layout(*options.size)
         self.theme_provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
-            self.get_display(), self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+            self.get_display(), self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.apply_preferences()
         if self.preferences.brightness is not None:
             self.set_backlight(self.preferences.brightness)
@@ -344,14 +344,15 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.page_timer = GLib.timeout_add(milliseconds, fire)
 
     def apply_preferences(self):
-        look = THEMES[self.preferences.theme]
-        css = look.css()
+        chosen = self.preferences
+        css = stylesheet(chosen.style, chosen.accent_color)
         if hasattr(self.theme_provider, "load_from_string"):
             self.theme_provider.load_from_string(css)
         else:
             self.theme_provider.load_from_data(css, -1)
-        self.readout.restyle(look.readout, self.preferences.readout, self.preferences.unit)
-        self.bar.restyle(look.readout)
+        self.readout.restyle(COLORS[chosen.temperature_color].readout, chosen.readout, chosen.unit,
+                             STYLES[chosen.style].font)
+        self.bar.restyle(COLORS[chosen.accent_color].readout)
         for show in self.cycles:
             show()
         for profile, summary in self.choice_summaries:
@@ -638,11 +639,6 @@ class OvenApp(Gtk.Application):
     def do_activate(self):
         window = self.get_active_window()
         if window is None:
-            provider = Gtk.CssProvider()
-            provider.load_from_path(str(Path(__file__).with_name("style.css")))
-            Gtk.StyleContext.add_provider_for_display(
-                Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
             self.prepare_display()
             window = OvenWindow(self, self.options)
         window.present()

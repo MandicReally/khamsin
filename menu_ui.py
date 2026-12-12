@@ -13,6 +13,7 @@ from gi.repository import Gtk, Pango
 import display
 import network
 import preferences
+from appearance import COLORS, STYLES
 from oven_state import degrees
 from widgets import box, button, clear, label, mark_selected, scroller, wrapped
 
@@ -67,7 +68,8 @@ class MenuPages:
         self.password_shown = False
         self.pending_power = None
         for name, make in (("menu", self.make_menu), ("wifi", self.make_wifi), ("password", self.make_password),
-                           ("display", self.make_display), ("status", self.make_status),
+                           ("display", self.make_display), ("colors", self.make_colors),
+                           ("status", self.make_status),
                            ("alerts", self.make_alerts), ("system", self.make_system), ("power", self.make_power),
                            ("confirm", self.make_confirm), ("fault", self.make_fault),
                            ("notice", self.make_notice)):
@@ -305,7 +307,8 @@ class MenuPages:
 
     def make_display(self):
         page = box(vertical=True, style="page")
-        page.append(self.title_row("Display"))
+        colors = button("Colors", lambda _: self.show_page("colors"), "back")
+        page.append(self.title_row("Display", action=colors))
         rows = box(vertical=True, spacing=8)
         self.rotation = Gtk.Switch()
         self.rotation.connect("notify::active", self.on_rotate)
@@ -324,12 +327,42 @@ class MenuPages:
         self.dim_choice = self.cycle("dim_minutes", lambda minutes: f"{minutes} min" if minutes else "Never")
         row, _ = self.setting_row("Dim when idle", "Never dims during a run. Touch to wake.", self.dim_choice)
         rows.append(row)
-        row, _ = self.setting_row("Color", "", self.cycle("theme", str))
-        rows.append(row)
-        row, _ = self.setting_row("Temperature style", "Digital segments or plain text", self.cycle("readout", str))
-        rows.append(row)
         row, _ = self.setting_row("Units", "", self.cycle("unit", lambda unit: f"°{unit}"))
         rows.append(row)
+        page.append(scroller(rows))
+        return page
+
+    def swatches(self, title, name):
+        """A row of colors to tap, with the chosen one named underneath."""
+        choices = box(spacing=8)
+        row, note = self.setting_row(title, "", choices)
+        buttons = []
+        for color in COLORS:
+            choice = button("", lambda _, color=color: self.set_preference(**{name: color}), "swatch")
+            choice.add_css_class(f"swatch-{color.lower()}")
+            choice.set_tooltip_text(color)
+            choices.append(choice)
+            buttons.append((color, choice))
+
+        def show():
+            chosen = getattr(self.preferences, name)
+            note.set_label(chosen)
+            for color, choice in buttons:
+                mark_selected(choice, color == chosen)
+
+        self.cycles.append(show)
+        return row
+
+    def make_colors(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Colors and style", back="display"))
+        rows = box(vertical=True, spacing=8)
+        row, _ = self.setting_row("Style", "Lettering on every screen", self.cycle("style", str))
+        rows.append(row)
+        row, _ = self.setting_row("Temperature digits", "Segments or plain text", self.cycle("readout", str))
+        rows.append(row)
+        rows.append(self.swatches("Temperature color", "temperature_color"))
+        rows.append(self.swatches("Highlight color", "accent_color"))
         page.append(scroller(rows))
         return page
 
@@ -390,6 +423,9 @@ class MenuPages:
 
     def set_preference(self, **changes):
         """Apply and save a choice. Return whether it was saved."""
+        if "style" in changes:
+            # Start with the digits that suit the style. They can still be changed separately.
+            changes.setdefault("readout", STYLES[changes["style"]].readout)
         self.preferences = replace(self.preferences, **changes)
         self.apply_preferences()
         try:

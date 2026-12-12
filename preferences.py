@@ -5,12 +5,14 @@ import os
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from appearance import THEMES
+from appearance import COLORS, STYLES
 
 CHOICES = {
     "rotate_180": (None, False, True),
     "dim_minutes": (0, 5, 10, 30),
-    "theme": tuple(THEMES),
+    "style": tuple(STYLES),
+    "temperature_color": tuple(COLORS),
+    "accent_color": tuple(COLORS),
     "readout": ("Segments", "Text"),
     "unit": ("C", "F"),
     "finish_alert": (True, False),
@@ -23,7 +25,9 @@ class Preferences:
     rotate_180: bool | None = None  # None leaves the display as the system set it.
     brightness: int | None = None  # Percent, or None to leave it alone.
     dim_minutes: int = 10
-    theme: str = "Amber"
+    style: str = "Digital"
+    temperature_color: str = "Amber"
+    accent_color: str = "Amber"
     readout: str = "Segments"
     unit: str = "C"
     finish_alert: bool = True
