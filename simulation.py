@@ -2,7 +2,7 @@
 
 from time import monotonic
 
-from oven_state import Dashboard, Hold, HoldProgress, ManualLimits, Profile, Reading, manual_profile
+from oven_state import Dashboard, Detail, Hold, HoldProgress, ManualLimits, Profile, Reading, manual_profile
 
 PROFILES = (
     Profile("PPA-CF", "Drying", (Hold(120, 600),)),
@@ -88,11 +88,12 @@ class OvenSimulation:
                              detail="Showing the last chamber reading.")
         detail = {
             "Cooling": "Heater target cleared." if reading.target is None else "Cooling to target.",
-            "Fault": "Fan feedback lost.",
+            "Fault": "Chamber not heating at expected rate",
         }.get(reading.phase, "")
         can_start = self.can_start(reading)
+        fault = "Chamber not heating at expected rate" if reading.phase == "Fault" else ""
         return Dashboard(reading, self.profile, can_start, self.can_stop(reading), detail=detail,
-                         can_resume=self.can_resume(),
+                         can_resume=self.can_resume(), fault=fault, recovery="restart" if fault else "",
                          manual=MANUAL_LIMITS if can_start else None)
 
     @staticmethod
@@ -146,6 +147,19 @@ class OvenSimulation:
             self.stopped_at = self.clock()
             self.started_at = None
             self.paused_at = None
+
+    def recover(self):
+        self.load_scene("idle")
+
+    def details(self):
+        reading = self.reading()
+        return [Detail("Chamber", "Heater on" if reading.target else "Heater off", reading.temperature),
+                Detail("Door", "Open" if reading.phase == "Paused" else "Closed"),
+                Detail("Convection fan", "On" if reading.target or reading.temperature >= 50 else "Off"),
+                Detail("Electronics box", "Fan off", 34)]
+
+    def versions(self):
+        return [("Klipper", "Simulated"), ("Moonraker", "Simulated")]
 
     def reconnect(self):
         self.last_reading = None

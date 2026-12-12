@@ -1,7 +1,12 @@
+@define-color accent #ff9414;
+@define-color accent_hover #ffa83d;
+@define-color accent_pressed #d97700;
+@define-color accent_ink #231806;
+@define-color accent_tint #2b1900;
+
 .screen {
     background: #000000;
     color: #ffffff;
-    font-family: "DejaVu Sans", "Segoe UI", sans-serif;
 }
 
 .screen { padding: 10px 14px 14px; }
@@ -35,12 +40,7 @@
 
 .target { font-size: 34px; font-weight: 700; }
 .screen button.target-button { padding: 8px 16px; min-width: 132px; }
-/* When the target is locked it stays readable and just stops looking like a button. */
-.screen button.target-button:disabled { background: transparent; border-color: transparent; color: #ffffff; }
-.screen button.target-button:disabled .target { color: #ffffff; }
-.screen button.target-button:disabled .muted { color: #a3acb4; }
-.screen button.target-button:disabled .caption { color: #d0d6db; }
-.hot { color: #ff9414; }
+.hot { color: @accent; }
 .cool { color: #2fe0c0; }
 .alarm { color: #ff5548; }
 .ok { color: #19d67c; }
@@ -90,15 +90,49 @@
 .screen button.back { min-width: 100px; min-height: 48px; font-size: 19px; font-weight: 700; }
 .entry-value { font-size: 36px; font-weight: 700; }
 .screen button.entry { padding: 4px 18px; }
-.screen button.entry.selected, .screen button.preset.selected { background: #2b1900; border-color: #ff9414; }
-.entry.selected .entry-value { color: #ff9414; }
+.screen button.entry.selected, .screen button.preset.selected { background: @accent_tint; border-color: @accent; }
+.entry.selected .entry-value { color: @accent; }
 .preset { min-height: 54px; font-size: 19px; font-weight: 700; }
 .screen button.key { min-height: 40px; min-width: 60px; padding: 0; font-size: 25px; font-weight: 700; }
 .screen button.key-word { font-size: 18px; }
 .setting { font-size: 21px; font-weight: 700; }
 .screen switch { min-width: 76px; min-height: 40px; border-radius: 22px; background: #242a31; border: 1px solid #56616b; }
-.screen switch:checked { background: #ff9414; border-color: #ff9414; }
+.screen switch:checked { background: @accent; border-color: @accent; }
 .screen switch > slider { min-width: 36px; min-height: 36px; border-radius: 20px; background: #ffffff; }
+
+/* Menu screens */
+.screen button.tile { padding: 8px 20px; }
+.tile-name { font-size: 24px; font-weight: 700; }
+.note { color: #d0d6db; font-size: 17px; padding: 0 4px; }
+.row-name { font-size: 21px; font-weight: 700; }
+.row-value { font-size: 19px; color: #d0d6db; }
+.signal { font-size: 20px; }
+.setting-row { min-height: 50px; padding: 7px 16px; }
+.screen button.cycle { min-width: 120px; min-height: 48px; font-size: 19px; font-weight: 700; }
+.screen button.wide { min-height: 56px; font-size: 21px; font-weight: 700; }
+.screen button.title-action { min-width: 110px; min-height: 48px; font-size: 19px; font-weight: 700; }
+.password {
+    background: @accent_tint;
+    border: 2px solid @accent;
+    border-radius: 10px;
+    font-size: 24px;
+    min-height: 44px;
+    padding: 0 16px;
+}
+.screen .keyboard button.key { min-width: 34px; min-height: 34px; }
+.screen button.key.selected { background: @accent_tint; border-color: @accent; }
+.screen .keyboard button.key-word { padding: 0 12px; min-width: 64px; }
+.screen button:disabled { background: #070809; border-color: #20252a; }
+.screen button:disabled label { color: #59626a; }
+.screen scale trough { min-height: 12px; border-radius: 6px; background: #1e2328; }
+.screen scale highlight { min-height: 12px; border-radius: 6px; background: @accent; }
+.screen scale slider { min-width: 34px; min-height: 34px; margin: -11px; border-radius: 20px; background: #ffffff; }
+.message { padding: 22px 28px; }
+.message-title { font-size: 38px; font-weight: 700; }
+.message-text { font-size: 20px; color: #d0d6db; }
+.fault { border: 3px solid #e0313c; }
+.fault .message-title { color: #ff5548; }
+.fault-reason { font-size: 25px; font-weight: 700; }
 
 popover > contents { background: #0b0d10; border: 1px solid #56616b; }
 .scenarios { padding: 4px; }
@@ -109,9 +143,9 @@ button.start, button.stop { min-width: 150px; }
 .pick .caption { font-size: 11px; }
 .pick-name { font-size: 21px; font-weight: 700; }
 .chevron { color: #a3acb4; font-size: 28px; }
-.screen button.start { background: #ff9414; border-color: #ff9414; color: #231806; }
-.screen button.start:hover { background: #ffa83d; }
-.screen button.start:active { background: #d97700; }
+.screen button.start { background: @accent; border-color: @accent; color: @accent_ink; }
+.screen button.start:hover { background: @accent_hover; }
+.screen button.start:active { background: @accent_pressed; }
 .screen button.stop { background: #a80f1a; border-color: #e0313c; }
 .screen button.stop:hover { background: #c21823; }
 .screen button.stop:active { background: #7d0a12; }
@@ -121,7 +155,7 @@ button.start, button.stop { min-width: 150px; }
 .picker { border-spacing: 8px; }
 .picker-title { font-size: 26px; font-weight: 700; }
 .choice { min-height: 57px; }
-.screen button.choice.selected { background: #2b1900; border-color: #ff9414; }
+.screen button.choice.selected { background: @accent_tint; border-color: @accent; }
 
 .compact { padding: 8px 10px 10px; }
 .compact .header { margin-bottom: 6px; }
@@ -156,3 +190,9 @@ button.start, button.stop { min-width: 150px; }
 .large .action { min-height: 76px; font-size: 23px; }
 .large .pick-name { font-size: 23px; }
 .large .start, .large .stop { min-width: 170px; }
+
+/* When the target is locked it stays readable and just stops looking like a button. */
+.screen button.target-button:disabled { background: transparent; border-color: transparent; color: #ffffff; }
+.screen button.target-button:disabled .target { color: #ffffff; }
+.screen button.target-button:disabled .muted { color: #a3acb4; }
+.screen button.target-button:disabled .caption { color: #d0d6db; }

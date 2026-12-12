@@ -49,7 +49,7 @@ Manual heat stops at 230 °C by default. Two settings control how hot the oven m
 1. `max_temp` under `[heater_generic chamber]` in `printer.cfg`. Klipper shuts down if the chamber reads above it.
 2. `variable_max_target` in `oven-manual-heat.cfg`. This is the highest target the touchscreen accepts.
 
-Keep `max_temp` comfortably above `variable_max_target`, because the chamber overshoots its target. The oven this was built for uses 250 and 230. With the two set too close together, a normal overshoot can shut Klipper down during a run.
+Keep `max_temp` comfortably above `variable_max_target`, because the chamber overshoots its target. The oven this was built for uses 250 and 230. With the two set too close together, a normal overshoot can shut Klipper down during a run, so manual heat refuses targets within 10 °C of `max_temp`.
 
 Before raising either one, confirm that the sensor, its wiring and amplifier, the heater, fan, door seals, insulation and nearby electronics are rated for the higher temperature. Match the independent over-temperature cutoff to the new limit, and watch the first run. These limits apply to manual heat. G-code recipes are limited only by `max_temp`.
 
@@ -57,21 +57,36 @@ The display shows three digits, so it cannot go past 999 °C. Kilns are not supp
 
 This is software control. An oven still needs a hardware E-stop and an independent over-temperature cutoff.
 
-## Rotate the display
+## Menu
 
-Tap **☰** and turn on **Rotate 180°** for a display mounted upside down. It turns the picture and touch together and applies the choice at every launch. It needs an X11 session with a single display and `sudo apt install x11-xserver-utils xinput`. Boot text is not affected.
+Tap **☰** on the home screen.
+
+| Screen | What it does | Needs |
+|---|---|---|
+| Wi-Fi | Join, rejoin or change networks with an on-screen keyboard. Hidden networks and company logins are not supported. | NetworkManager |
+| Display | Rotate 180°, brightness, dim when idle, color, readout style, °C or °F | X11 for rotation, a Linux backlight for brightness and dimming |
+| Oven status | Door, fans and temperatures that Klipper reports | Moonraker |
+| Alerts | Fill the screen when a run finishes or the chamber cools | |
+| System | IP address and versions | |
+| Power | Restart the app or Klipper, reboot or shut down the Pi. Refused during a run or while a heater target is set. | `--enable-controls` |
+
+Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/filament-oven-ui/settings.json`. Klipper always works in °C.
+
+While the app joins a network, the password is briefly visible to other users logged in to the Pi, because it is passed to the `nmcli` command. NetworkManager then stores it as usual.
+
+A fault fills the screen with Klipper's explanation. With controls enabled, it offers **Restart Klipper** after a shutdown, or **Clear** after a run that ended in an error. **Clear** also turns the heaters off.
 
 ## Start at boot
 
-After `moonraker.local.json` works from the command line, install the desktop autostart entry from the repository directory on the Pi:
+On a Pi without a desktop, get `moonraker.local.json` working from the command line first. Then run this as your normal user:
 
 ```sh
-sh deploy/install-autostart.sh
+sh deploy/install-service.sh
 ```
 
-The entry opens the touchscreen fullscreen with Start and Stop enabled and the pointer hidden. Use `--read-only` for monitoring only, or `--remove` to stop launching it at login. The Pi must boot to the desktop with automatic login. The app waits and retries if Moonraker is not ready yet. The entry runs without your shell environment, so it works best when Moonraker trusts local clients. Otherwise, provide `MOONRAKER_API_KEY` to the desktop session.
+It installs the packages it needs and starts the touchscreen at boot with controls enabled. It also lets your user change Wi-Fi and brightness, and lets X start from a service. Use `--read-only` for monitoring, `--simulator` to try it without an oven, `--replace-klipperscreen` if KlipperScreen's service is also enabled, or `--remove` to undo it.
 
-To keep the display on, turn off **Screen Blanking** in `sudo raspi-config` under **Display Options**.
+On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead. In that case, turn off **Screen Blanking** in `sudo raspi-config` under **Display Options**.
 
 ## Klipper status contract
 
@@ -91,4 +106,4 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the GTK screens, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` rotates the display, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the color themes and font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.

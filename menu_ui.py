@@ -1,0 +1,622 @@
+"""Menu screens: Wi-Fi, display, oven status, alerts, system, power, and the fault and notice screens."""
+
+import subprocess
+from dataclasses import replace
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Pango", "1.0")
+from gi.repository import Gtk, Pango
+
+import display
+import network
+import preferences
+from oven_state import degrees
+from widgets import box, button, clear, label, mark_selected, scroller, wrapped
+
+SHORTEST_PASSWORD = 8
+LONGEST_PASSWORD = 64
+KEYBOARDS = {
+    "lower": ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"),
+    "upper": ("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"),
+    "symbols": ("1234567890", "!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.?/~`<>"),
+}
+TILES = (
+    ("Wi-Fi", "Join a network", "wifi"),
+    ("Display", "Rotation, brightness, colors, units", "display"),
+    ("Oven status", "Door, fans and sensors", "status"),
+    ("Alerts", "Run finished, chamber cooled", "alerts"),
+    ("System", "Address and versions", "system"),
+    ("Power", "Restart or shut down", "power"),
+)
+POWER = {
+    "app": ("Restart Sirocco", "The screen goes dark for a moment. A run in progress keeps going."),
+    "klipper": ("Restart Klipper", "The oven is offline for a few seconds."),
+    "reboot": ("Reboot the Pi", "The oven is offline for about a minute."),
+    "shutdown": ("Shut down the Pi", "Cut and restore power to start it again."),
+}
+HOT = 50
+
+
+def app_version():
+    try:
+        done = subprocess.run(["git", "log", "-1", "--format=%h, %cs"], cwd=Path(__file__).parent,
+                              capture_output=True, text=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return "Unknown"
+    return done.stdout.strip() or "Unknown"
+
+
+def or_unknown(work, fallback, *errors):
+    try:
+        return work()
+    except errors:
+        return fallback
+
+
+class MenuPages:
+    """Screens mixed into OvenWindow, which supplies the oven, background worker and page stack."""
+
+    def add_menu_pages(self):
+        self.backlight = display.Backlight()
+        self.page_timer = 0
+        self.chosen_network = None
+        self.password = ""
+        self.password_shown = False
+        self.pending_power = None
+        for name, make in (("menu", self.make_menu), ("wifi", self.make_wifi), ("password", self.make_password),
+                           ("display", self.make_display), ("status", self.make_status),
+                           ("alerts", self.make_alerts), ("system", self.make_system), ("power", self.make_power),
+                           ("confirm", self.make_confirm), ("fault", self.make_fault),
+                           ("notice", self.make_notice)):
+            self.pages.add_named(make(), name)
+
+    def title_row(self, text, back="menu", action=None):
+        heading = box(spacing=14, style="title-row")
+        heading.append(button("‹ Back", lambda _: self.show_page(back), "back"))
+        title = label(text, "picker-title")
+        title.set_hexpand(True)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        heading.append(title)
+        if action:
+            heading.append(action)
+        return heading
+
+    # Menu
+
+    def make_menu(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Menu", back="dashboard"))
+        grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True, row_homogeneous=True)
+        grid.set_vexpand(True)
+        openers = {"wifi": self.open_wifi, "display": self.open_display, "status": self.open_status,
+                   "system": self.open_system, "power": self.open_power}
+        for index, (title, note, name) in enumerate(TILES):
+            content = box(vertical=True, spacing=3)
+            content.set_valign(Gtk.Align.CENTER)
+            content.append(label(title, "tile-name"))
+            text = label(note, "summary")
+            text.set_ellipsize(Pango.EllipsizeMode.END)
+            content.append(text)
+            opener = openers.get(name, lambda name=name: self.show_page(name))
+            tile = button("", lambda _, opener=opener: opener(), "tile")
+            tile.set_child(content)
+            grid.attach(tile, index % 2, index // 2, 1, 1)
+        page.append(grid)
+        return page
+
+    # Wi-Fi
+
+    def make_wifi(self):
+        page = box(vertical=True, style="page")
+        self.rescan = button("Rescan", lambda _: self.scan_wifi(True), "back")
+        page.append(self.title_row("Wi-Fi", action=self.rescan))
+        self.wifi_note = wrapped(style="note")
+        page.append(self.wifi_note)
+        self.networks = box(vertical=True, spacing=8)
+        page.append(scroller(self.networks))
+        return page
+
+    def open_wifi(self):
+        self.show_page("wifi")
+        self.scan_wifi(False)
+
+    def scan_wifi(self, fresh, message=""):
+        self.wifi_busy(message or "Looking for networks…")
+        self.background.run(lambda found, problem: self.show_networks(found, problem, message), network.scan, fresh)
+
+    def wifi_busy(self, message):
+        self.set_note(self.wifi_note, message)
+        self.rescan.set_sensitive(False)
+        self.networks.set_sensitive(False)
+
+    def show_networks(self, found, problem, message):
+        self.rescan.set_sensitive(True)
+        self.networks.set_sensitive(True)
+        clear(self.networks)
+        for item in found or ():
+            row = box(spacing=12)
+            name = label(item.ssid, "row-name")
+            name.set_ellipsize(Pango.EllipsizeMode.END)
+            row.append(name)
+            note = label(item.note, "ok" if item.active else "summary")
+            note.set_hexpand(True)
+            row.append(note)
+            row.append(label("▂▄▆█"[:item.bars], "signal"))
+            choice = button("", lambda _, item=item: self.choose_network(item), "choice")
+            choice.set_child(row)
+            choice.set_sensitive(item.supported)
+            mark_selected(choice, item.active)
+            self.networks.append(choice)
+        if problem:
+            message = str(problem)
+        elif not found:
+            message = message or "No networks found"
+        self.set_note(self.wifi_note, message)
+
+    def choose_network(self, item):
+        if item.active:
+            return
+        if item.security and not item.saved:
+            self.ask_password(item)
+        else:
+            self.join_network(item)
+
+    def join_network(self, item, password=None):
+        self.show_page("wifi")
+        self.wifi_busy(f"Joining {item.ssid}…")
+        self.background.run(lambda _, problem: self.joined(item, problem), network.connect, item, password)
+
+    def joined(self, item, problem):
+        if isinstance(problem, network.PasswordNeeded) and item.security:
+            self.scan_wifi(False, str(problem))
+            if self.pages.get_visible_child_name() == "wifi":
+                self.ask_password(item, str(problem))
+            return
+        self.scan_wifi(False, str(problem) if problem else f"Connected to {item.ssid}")
+
+    def make_password(self):
+        page = box(vertical=True, style="page")
+        self.join = button("Join", self.submit_password, "start")
+        self.join.add_css_class("title-action")
+        heading = self.title_row("", back="wifi", action=self.join)
+        self.password_title = heading.get_first_child().get_next_sibling()
+        page.append(heading)
+        row = box(spacing=8)
+        self.password_text = label(style="password")
+        self.password_text.set_hexpand(True)
+        # Keep the newest characters in view when the password is longer than the field.
+        self.password_text.set_ellipsize(Pango.EllipsizeMode.START)
+        row.append(self.password_text)
+        self.reveal = button("Show", self.toggle_password, "back")
+        row.append(self.reveal)
+        page.append(row)
+        self.keyboards = Gtk.Stack(vexpand=True)
+        for name, rows in KEYBOARDS.items():
+            self.keyboards.add_named(self.make_keyboard(name, rows), name)
+        page.append(self.keyboards)
+        return page
+
+    def make_keyboard(self, name, rows):
+        board = box(vertical=True, spacing=6, style="keyboard")
+        board.set_homogeneous(True)
+
+        def key(text, callback, wide=False):
+            widget = button(text, callback, "key")
+            if len(text) > 1:
+                widget.add_css_class("key-word")
+            widget.set_hexpand(not wide)
+            return widget
+
+        for index, characters in enumerate(rows):
+            keys = box(spacing=6)
+            middle = box(spacing=6)
+            middle.set_homogeneous(True)
+            middle.set_hexpand(True)
+            for character in characters:
+                middle.append(key(character, lambda _, character=character: self.type_password(character)))
+            if index == 3 and name != "symbols":
+                other = "upper" if name == "lower" else "lower"
+                shift = key("Shift", lambda _, other=other: self.keyboards.set_visible_child_name(other), True)
+                mark_selected(shift, name == "upper")
+                keys.append(shift)
+            keys.append(middle)
+            if index == 3:
+                keys.append(key("Delete", lambda _: self.type_password(None), True))
+            board.append(keys)
+        bottom = box(spacing=6)
+        other, text = ("lower", "ABC") if name == "symbols" else ("symbols", "#+=")
+        bottom.append(key(text, lambda _: self.keyboards.set_visible_child_name(other), True))
+        space = key("Space", lambda _: self.type_password(" "))
+        bottom.append(space)
+        for character in "-_.":
+            extra = key(character, lambda _, character=character: self.type_password(character), True)
+            bottom.append(extra)
+        board.append(bottom)
+        return board
+
+    def ask_password(self, item, problem=""):
+        self.chosen_network = item
+        self.password = ""
+        self.password_shown = False
+        self.password_title.set_label(problem or f"Join {item.ssid}")
+        self.keyboards.set_visible_child_name("lower")
+        self.show_password()
+        self.show_page("password")
+
+    def type_password(self, character):
+        if character is None:
+            self.password = self.password[:-1]
+        elif len(self.password) < LONGEST_PASSWORD:
+            self.password += character
+        if self.keyboards.get_visible_child_name() == "upper":
+            self.keyboards.set_visible_child_name("lower")
+        self.show_password()
+
+    def toggle_password(self, _):
+        self.password_shown = not self.password_shown
+        self.show_password()
+
+    def show_password(self):
+        text = self.password if self.password_shown else "•" * (len(self.password) - 1) + self.password[-1:]
+        self.password_text.set_label(text or "Password")
+        self.password_text.set_css_classes(["password"] if text else ["password", "muted"])
+        self.reveal.set_label("Hide" if self.password_shown else "Show")
+        self.join.set_sensitive(len(self.password) >= SHORTEST_PASSWORD)
+
+    def submit_password(self, _):
+        password, self.password = self.password, ""
+        self.show_password()
+        self.join_network(self.chosen_network, password)
+
+    # Display
+
+    def setting_row(self, title, note, control):
+        row = box(spacing=16, style="card")
+        row.add_css_class("setting-row")
+        names = box(vertical=True, spacing=1)
+        names.set_hexpand(True)
+        names.set_valign(Gtk.Align.CENTER)
+        names.append(label(title, "setting"))
+        text = label(note, "summary")
+        text.set_ellipsize(Pango.EllipsizeMode.END)
+        names.append(text)
+        row.append(names)
+        control.set_valign(Gtk.Align.CENTER)
+        row.append(control)
+        return row, text
+
+    def cycle(self, name, text):
+        """A button that steps through the choices for one preference."""
+        options = preferences.CHOICES[name]
+
+        def step(_):
+            index = options.index(getattr(self.preferences, name))
+            value = options[(index + 1) % len(options)]
+            self.set_preference(**{name: value})
+
+        widget = button(text(getattr(self.preferences, name)), step, "cycle")
+        self.cycles.append(lambda: widget.set_label(text(getattr(self.preferences, name))))
+        return widget
+
+    def make_display(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Display"))
+        rows = box(vertical=True, spacing=8)
+        self.rotation = Gtk.Switch()
+        self.rotation.connect("notify::active", self.on_rotate)
+        self.setting_rotation = False
+        row, self.rotation_note = self.setting_row("Rotate 180°", "", self.rotation)
+        rows.append(row)
+
+        self.brightness = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
+        self.brightness.set_draw_value(False)
+        self.brightness.set_size_request(340, 44)
+        self.setting_brightness = False
+        self.brightness.connect("value-changed", self.on_brightness)
+        row, self.brightness_note = self.setting_row("Brightness", "", self.brightness)
+        rows.append(row)
+
+        self.dim_choice = self.cycle("dim_minutes", lambda minutes: f"{minutes} min" if minutes else "Never")
+        row, _ = self.setting_row("Dim when idle", "Never dims during a run. Touch to wake.", self.dim_choice)
+        rows.append(row)
+        row, _ = self.setting_row("Color", "", self.cycle("theme", str))
+        rows.append(row)
+        row, _ = self.setting_row("Temperature style", "Digital segments or plain text", self.cycle("readout", str))
+        rows.append(row)
+        row, _ = self.setting_row("Units", "", self.cycle("unit", lambda unit: f"°{unit}"))
+        rows.append(row)
+        page.append(scroller(rows))
+        return page
+
+    def open_display(self):
+        try:
+            self.set_rotation(display.is_rotated())
+            self.rotation.set_sensitive(True)
+            self.rotation_note.set_label("Turns the picture and touch together")
+        except display.DisplayError as error:
+            self.rotation.set_sensitive(False)
+            self.rotation_note.set_label(str(error))
+        problem = self.backlight.problem
+        try:
+            level = self.backlight.get()
+        except display.DisplayError as error:
+            level, problem = 100, str(error)
+        self.setting_brightness = True
+        self.brightness.set_value(level)
+        self.setting_brightness = False
+        self.brightness.set_sensitive(not problem)
+        self.dim_choice.set_sensitive(not problem)
+        self.brightness_note.set_label(problem)
+        self.brightness_note.set_visible(bool(problem))
+        self.show_page("display")
+
+    def set_rotation(self, active):
+        self.setting_rotation = True
+        self.rotation.set_active(active)
+        self.setting_rotation = False
+
+    def on_rotate(self, switch, _):
+        if self.setting_rotation:
+            return
+        wanted = switch.get_active()
+        try:
+            display.rotate(wanted)
+        except display.DisplayError as error:
+            self.set_rotation(not wanted)
+            self.rotation_note.set_label(str(error))
+            return
+        saved = self.set_preference(rotate_180=wanted)
+        self.rotation_note.set_label("Turns the picture and touch together" if saved
+                                     else "Rotated, but the choice could not be saved")
+
+    def on_brightness(self, scale):
+        if self.setting_brightness:
+            return
+        level = int(round(scale.get_value() / 5)) * 5
+        if level == self.preferences.brightness:
+            return
+        try:
+            self.backlight.set(level)
+        except display.DisplayError as error:
+            self.brightness_note.set_label(str(error))
+            self.brightness_note.set_visible(True)
+            return
+        self.set_preference(brightness=level)
+
+    def set_preference(self, **changes):
+        """Apply and save a choice. Return whether it was saved."""
+        self.preferences = replace(self.preferences, **changes)
+        self.apply_preferences()
+        try:
+            preferences.save(self.preferences)
+        except OSError:
+            return False
+        return True
+
+    # Oven status
+
+    def make_rows(self, title, back="menu"):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row(title, back))
+        note = wrapped(style="note")
+        page.append(note)
+        rows = box(vertical=True, spacing=8)
+        page.append(scroller(rows))
+        return page, note, rows
+
+    def make_status(self):
+        page, self.status_note, self.status_rows = self.make_rows("Oven status")
+        return page
+
+    def open_status(self):
+        self.set_note(self.status_note, "Reading the oven…")
+        self.show_page("status")
+        self.poll_status()
+
+    def poll_status(self):
+        self.background.run(self.show_status, self.oven.details)
+
+    def show_status(self, details, problem):
+        if self.pages.get_visible_child_name() != "status":
+            return
+        self.set_note(self.status_note, str(problem) if problem else "" if details else "Nothing to show")
+        rows = []
+        for detail in details or ():
+            parts = [detail.text]
+            if detail.temperature is not None:
+                parts.append(degrees(round(detail.temperature), self.preferences.unit))
+            rows.append((detail.name, " · ".join(part for part in parts if part)))
+        self.fill_rows(self.status_rows, rows)
+        self.later(2000, "status", self.poll_status)
+
+    def fill_rows(self, container, rows):
+        """Update rows in place when the names match, so a refresh never resets the scroll position."""
+        shown = getattr(container, "shown_rows", [])
+        if [name for name, _ in shown] == [name for name, _ in rows]:
+            for (_, value), (_, text) in zip(shown, rows):
+                value.set_label(text)
+            return
+        clear(container)
+        shown = []
+        for name, text in rows:
+            row = box(spacing=12, style="card")
+            row.add_css_class("setting-row")
+            title = label(name, "setting")
+            title.set_hexpand(True)
+            row.append(title)
+            value = label(text, "row-value")
+            value.set_ellipsize(Pango.EllipsizeMode.END)
+            row.append(value)
+            container.append(row)
+            shown.append((name, value))
+        container.shown_rows = shown
+
+    # Alerts
+
+    def make_alerts(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Alerts"))
+        rows = box(vertical=True, spacing=8)
+        row, _ = self.setting_row("Run finished", "Fills the screen and wakes it",
+                                  self.cycle("finish_alert", lambda on: "On" if on else "Off"))
+        rows.append(row)
+        row, _ = self.setting_row("Chamber cooled", "After a run, when it drops to this",
+                                  self.cycle("cool_alert", self.cool_text))
+        rows.append(row)
+        rows.append(wrapped("Faults always fill the screen. For phone alerts, set up a Moonraker notifier.", "note"))
+        page.append(rows)
+        return page
+
+    def cool_text(self, celsius):
+        return degrees(celsius, self.preferences.unit) if celsius else "Off"
+
+    # System
+
+    def make_system(self):
+        page, self.system_note, self.system_rows = self.make_rows("System")
+        return page
+
+    def open_system(self):
+        self.set_note(self.system_note, "Reading…")
+        self.show_page("system")
+        self.background.run(self.show_system, self.read_system)
+
+    def read_system(self):
+        rows = [("IP address", or_unknown(network.address, "Unknown", network.NetworkError) or "Not connected"),
+                ("Sirocco", app_version())]
+        return rows + self.oven.versions()
+
+    def show_system(self, rows, problem):
+        self.set_note(self.system_note, str(problem) if problem else "Install updates from Mainsail.")
+        self.fill_rows(self.system_rows, rows or [])
+
+    # Power
+
+    def make_power(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Power"))
+        self.power_note = wrapped(style="note")
+        page.append(self.power_note)
+        self.power_buttons = {}
+        for action, (title, _) in POWER.items():
+            choice = button(title, lambda _, action=action: self.confirm_power(action), "wide")
+            choice.set_vexpand(True)
+            self.power_buttons[action] = choice
+            page.append(choice)
+        return page
+
+    def open_power(self, message=""):
+        allowed = self.live and self.oven.enable_controls
+        for action, choice in self.power_buttons.items():
+            choice.set_sensitive(allowed or action == "app")
+        if not allowed and not message:
+            message = "Controls are turned off" if self.live else "Only Sirocco can be restarted in the simulator"
+        self.set_note(self.power_note, message)
+        self.show_page("power")
+
+    def make_confirm(self):
+        page = box(vertical=True, style="page")
+        panel = box(vertical=True, spacing=12, style="card")
+        panel.set_vexpand(True)
+        panel.add_css_class("message")
+        self.confirm_title = wrapped(style="message-title")
+        self.confirm_text = wrapped(style="message-text")
+        panel.append(self.confirm_title)
+        panel.append(self.confirm_text)
+        page.append(panel)
+        actions = box(style="actions")
+        actions.set_homogeneous(True)
+        actions.append(button("Cancel", lambda _: self.open_power(), "action"))
+        self.confirm_go = button("", self.run_power, "start")
+        self.confirm_go.add_css_class("action")
+        actions.append(self.confirm_go)
+        page.append(actions)
+        return page
+
+    def confirm_power(self, action):
+        self.pending_power = action
+        title, text = POWER[action]
+        temperature = self.oven.dashboard().reading.temperature
+        if action in {"reboot", "shutdown"} and temperature is not None and temperature > HOT:
+            text += f" The chamber is still at {degrees(temperature, self.preferences.unit)}, so let it cool first."
+        self.confirm_title.set_label(f"{title}?")
+        self.confirm_text.set_label(text)
+        self.confirm_go.set_label(title)
+        self.show_page("confirm")
+
+    def run_power(self, _):
+        action, self.pending_power = self.pending_power, None
+        if action == "app":
+            self.restart_app()
+        elif action:
+            self.open_power("Working…")
+            self.background.run(lambda _, problem: self.open_power(str(problem) if problem else "Requested"),
+                                self.oven.power, action)
+
+    # Faults and notices
+
+    def make_fault(self):
+        page = box(vertical=True, style="page")
+        panel = box(vertical=True, spacing=12, style="card")
+        panel.set_vexpand(True)
+        panel.add_css_class("message")
+        panel.add_css_class("fault")
+        panel.append(label("Oven fault", "message-title"))
+        self.fault_title = wrapped(style="fault-reason")
+        panel.append(self.fault_title)
+        self.fault_text = wrapped(style="message-text")
+        panel.append(self.fault_text)
+        self.fault_reading = label(style="summary")
+        panel.append(self.fault_reading)
+        page.append(scroller(panel))
+        actions = box(style="actions")
+        actions.set_homogeneous(True)
+        actions.append(button("Menu", lambda _: self.show_page("menu"), "action"))
+        self.fault_recover = button("", lambda _: self.run_command(self.oven.recover), "start")
+        self.fault_recover.add_css_class("action")
+        actions.append(self.fault_recover)
+        page.append(actions)
+        return page
+
+    def show_fault(self, state, when):
+        first, _, rest = state.fault.partition("\n")
+        self.fault_title.set_label(first or state.detail or "Klipper reported a fault")
+        if state.recovery == "clear" or (state.recovery == "" and not state.stale):
+            text = "The run ended with an error. Confirm the target reads Off before you start another."
+        else:
+            text = "Klipper has shut down and commanded the heater off. Find the cause before restarting."
+        rest = " ".join(rest.split())
+        self.fault_text.set_label(f"{text}\n\n{rest}" if rest else text)
+        temperature = state.reading.temperature
+        self.fault_reading.set_label(
+            f"Last reading {degrees(temperature, self.preferences.unit)} at {when}" if temperature is not None else "")
+        self.fault_recover.set_label("Clear" if state.recovery == "clear" else "Restart Klipper")
+        self.fault_recover.set_visible(bool(state.recovery))
+
+    def make_notice(self):
+        page = box(vertical=True, style="page")
+        panel = box(vertical=True, spacing=12, style="card")
+        panel.set_vexpand(True)
+        panel.add_css_class("message")
+        self.notice_title = wrapped(style="message-title")
+        self.notice_body = wrapped(style="message-text")
+        panel.append(self.notice_title)
+        panel.append(self.notice_body)
+        page.append(panel)
+        done = button("OK", lambda _: self.show_page("dashboard"), "start")
+        done.add_css_class("action")
+        page.append(done)
+        return page
+
+    def show_notice(self, title, message, when, temperature):
+        self.notice_title.set_label(title)
+        self.notice_body.set_label(f"{message}\n\n{degrees(temperature, self.preferences.unit)} at {when}")
+        self.show_page("notice")
+
+    @staticmethod
+    def set_note(widget, text):
+        widget.set_label(text)
+        widget.set_visible(bool(text))

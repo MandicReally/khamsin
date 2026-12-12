@@ -1,6 +1,5 @@
-"""Rotate an X11 touchscreen and remember the choice."""
+"""Rotate an X11 touchscreen and control its backlight."""
 
-import json
 import os
 import re
 import subprocess
@@ -44,7 +43,7 @@ def run(*command):
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=5, check=True)
     except FileNotFoundError as error:
-        raise DisplayError(f"Install {command[0]} to rotate the display.") from error
+        raise DisplayError(f"This needs the {command[0]} command.") from error
     except (OSError, subprocess.SubprocessError) as error:
         raise DisplayError("The display did not accept the change.") from error
     return done.stdout
@@ -77,22 +76,47 @@ def rotate(inverted):
         raise
 
 
-def settings_path():
-    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "filament-oven-ui" / "settings.json"
+def keep_awake():
+    """Stop X from blanking the screen on its own. Dimming is handled by the app."""
+    run("xset", "s", "off", "-dpms")
 
 
-def load_rotation():
-    """Return the saved choice, or None when nothing was saved."""
-    try:
-        saved = json.loads(settings_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    value = saved.get("rotate_180") if isinstance(saved, dict) else None
-    return value if isinstance(value, bool) else None
+class Backlight:
+    """A Linux backlight, with levels as percentages."""
 
+    def __init__(self, root=Path("/sys/class/backlight")):
+        self.folder = None
+        self.maximum = 0
+        for folder in sorted(root.glob("*")) if root.is_dir() else ():
+            try:
+                self.maximum = int((folder / "max_brightness").read_text())
+            except (OSError, ValueError):
+                continue
+            if self.maximum > 0:
+                self.folder = folder
+                break
 
-def save_rotation(inverted):
-    path = settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"rotate_180": inverted}) + "\n", encoding="utf-8")
+    @property
+    def problem(self):
+        if self.folder is None:
+            return "This display has no brightness control"
+        if not os.access(self.folder / "brightness", os.W_OK):
+            return "Run deploy/install-service.sh to allow this"
+        return ""
+
+    def get(self):
+        if self.folder is None:
+            raise DisplayError(self.problem)
+        try:
+            return round(int((self.folder / "brightness").read_text()) * 100 / self.maximum)
+        except (OSError, ValueError) as error:
+            raise DisplayError("Brightness is not available.") from error
+
+    def set(self, percent):
+        if self.folder is None or self.problem:
+            raise DisplayError(self.problem)
+        level = max(1, round(self.maximum * percent / 100))
+        try:
+            (self.folder / "brightness").write_text(str(level))
+        except OSError as error:
+            raise DisplayError("Brightness could not be changed.") from error

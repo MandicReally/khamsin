@@ -2,9 +2,11 @@
 """Full-screen GTK prototype for an oven touchscreen."""
 
 import argparse
+import os
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from time import monotonic
 
 import gi
 
@@ -14,37 +16,21 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 import display
+import preferences
+from alerts import QUIET, Alerts
+from appearance import THEMES
 from manual_entry import PRESETS, ManualEntry
 from moonraker import MoonrakerOven, Settings
-from oven_state import clock_time, duration
+from menu_ui import MenuPages
+from oven_state import clock_time, degrees, duration, in_unit
 from readout import HoldBar, SegmentReadout
 from segments import bar_weights
 from simulation import SCENES, OvenSimulation
+from widgets import Background, box, button, label, mark_selected, scroller
 
+DIM_PERCENT = 5
+WIDE_PAGES = {"dashboard", "profiles"}  # Pages that keep the status strip.
 OFFLINE_PHASES = {"Disconnected", "Access denied"}
-
-
-def box(*, vertical=False, spacing=0, style=None):
-    orientation = Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL
-    widget = Gtk.Box(orientation=orientation, spacing=spacing)
-    if style:
-        widget.add_css_class(style)
-    return widget
-
-
-def label(text="", style=None):
-    widget = Gtk.Label(label=text, xalign=0)
-    if style:
-        widget.add_css_class(style)
-    return widget
-
-
-def button(text, callback, style=None):
-    widget = Gtk.Button(label=text)
-    if style:
-        widget.add_css_class(style)
-    widget.connect("clicked", callback)
-    return widget
 
 
 def countdown(seconds):
@@ -54,20 +40,28 @@ def countdown(seconds):
     return f"{minutes}m {seconds:02d}s" if minutes else f"{seconds}s"
 
 
-def profile_summary(profile):
+def profile_summary(profile, unit="C"):
     if not profile.holds:
         return profile.kind
-    targets = " / ".join(str(hold.target) for hold in profile.holds)
+    targets = " / ".join(str(in_unit(hold.target, unit)) for hold in profile.holds)
     if len(profile.holds) > 1:
-        parts = profile.kind, f"{targets} °C", f"{len(profile.holds)} holds"
+        parts = profile.kind, f"{targets} °{unit}", f"{len(profile.holds)} holds"
     else:
-        parts = profile.kind, f"{targets} °C", f"{duration(profile.holds[0].minutes)} hold"
+        parts = profile.kind, f"{targets} °{unit}", f"{duration(profile.holds[0].minutes)} hold"
     return " · ".join(part for part in parts if part)
 
 
-class OvenWindow(Gtk.ApplicationWindow):
+class OvenWindow(MenuPages, Gtk.ApplicationWindow):
     def __init__(self, app, options):
         super().__init__(application=app, title="Filament oven")
+        self.app = app
+        self.preferences = preferences.load()
+        self.cycles = []
+        self.background = Background()
+        self.alerts = Alerts()
+        self.last_touch = monotonic()
+        self.dimmed = False
+        self.swallowing = False
         self.set_default_size(*options.size)
         self.live = options.moonraker is not None
         if self.live:
@@ -86,10 +80,20 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.pages.add_named(self.make_dashboard(), "dashboard")
         self.pages.add_named(self.make_picker(), "profiles")
         self.pages.add_named(self.make_manual_heat(), "heat")
-        self.pages.add_named(self.make_settings(), "settings")
+        self.add_menu_pages()
         self.root.append(self.pages)
         self.set_layout(*options.size)
+        self.theme_provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(
+            self.get_display(), self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        self.apply_preferences()
+        if self.preferences.brightness is not None:
+            self.set_backlight(self.preferences.brightness)
 
+        touches = Gtk.EventControllerLegacy()
+        touches.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        touches.connect("event", self.on_input)
+        self.add_controller(touches)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.on_key)
         self.add_controller(keys)
@@ -114,8 +118,8 @@ class OvenWindow(Gtk.ApplicationWindow):
             header.append(self.make_simulation_menu())
         self.clock = label(style="clock")
         header.append(self.clock)
-        menu = button("☰", self.show_settings, "menu")
-        menu.set_tooltip_text("Settings")
+        menu = button("☰", lambda _: self.show_page("menu"), "menu")
+        menu.set_tooltip_text("Menu")
         header.append(menu)
         return header
 
@@ -251,33 +255,28 @@ class OvenWindow(Gtk.ApplicationWindow):
         panel.append(label("Choose profile", "picker-title"))
         choices = box(vertical=True, spacing=8)
         self.choices = []
+        self.choice_summaries = []
         for profile in self.oven.profiles:
             row = box(vertical=True, spacing=2)
             name = label(profile.name, "recipe")
             name.set_ellipsize(Pango.EllipsizeMode.END)
             row.append(name)
-            row.append(label(profile_summary(profile), "summary"))
+            summary = label(profile_summary(profile), "summary")
+            row.append(summary)
+            self.choice_summaries.append((profile, summary))
             choice = button("", lambda _, profile=profile: self.select_profile(profile), "choice")
             choice.set_child(row)
             choices.append(choice)
             self.choices.append((profile, choice))
-        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
-        scroll.set_child(choices)
-        panel.append(scroll)
+        panel.append(scroller(choices))
         picker.append(panel)
         back = button("Back", lambda _: self.show_page("dashboard"), "action")
         picker.append(back)
         return picker
 
-    def make_title(self, text):
-        heading = box(spacing=14, style="title-row")
-        heading.append(button("‹ Back", lambda _: self.show_page("dashboard"), "back"))
-        heading.append(label(text, "picker-title"))
-        return heading
-
     def make_manual_heat(self):
         page = box(vertical=True, style="page")
-        page.append(self.make_title("Manual heat"))
+        page.append(self.title_row("Manual heat", back="dashboard"))
         body = box(spacing=10)
         body.set_vexpand(True)
         fields = box(vertical=True, spacing=8)
@@ -323,32 +322,92 @@ class OvenWindow(Gtk.ApplicationWindow):
         page.append(self.heat_action)
         return page
 
-    def make_settings(self):
-        page = box(vertical=True, style="page")
-        page.append(self.make_title("Settings"))
-        row = box(spacing=16, style="card")
-        names = box(vertical=True, spacing=2)
-        names.set_hexpand(True)
-        names.append(label("Rotate 180°", "setting"))
-        self.rotation_note = label(style="summary")
-        names.append(self.rotation_note)
-        row.append(names)
-        self.rotation = Gtk.Switch()
-        self.rotation.set_valign(Gtk.Align.CENTER)
-        self.rotation.connect("notify::active", self.on_rotate)
-        self.setting_rotation = False
-        row.append(self.rotation)
-        page.append(row)
-        return page
-
     def show_page(self, name):
         self.pages.set_visible_child_name(name)
-        self.header.set_visible(name in {"dashboard", "profiles"})
+        self.header.set_visible(name in WIDE_PAGES)
+        if name == "dashboard":
+            # Redraw at once, so a fault that is still present takes the screen back.
+            self.previous_state = None
+            self.refresh()
+
+    def later(self, milliseconds, page, work):
+        """Run work once after a delay, if the same page is still open."""
+        if self.page_timer:
+            GLib.source_remove(self.page_timer)
+
+        def fire():
+            self.page_timer = 0
+            if self.pages.get_visible_child_name() == page:
+                work()
+            return GLib.SOURCE_REMOVE
+
+        self.page_timer = GLib.timeout_add(milliseconds, fire)
+
+    def apply_preferences(self):
+        look = THEMES[self.preferences.theme]
+        css = look.css()
+        if hasattr(self.theme_provider, "load_from_string"):
+            self.theme_provider.load_from_string(css)
+        else:
+            self.theme_provider.load_from_data(css, -1)
+        self.readout.restyle(look.readout, self.preferences.readout, self.preferences.unit)
+        self.bar.restyle(look.readout)
+        for show in self.cycles:
+            show()
+        for profile, summary in self.choice_summaries:
+            summary.set_label(profile_summary(profile, self.preferences.unit))
+        self.previous_state = None
+
+    def set_backlight(self, percent):
+        try:
+            self.backlight.set(percent)
+        except display.DisplayError:
+            return False
+        return True
+
+    def on_input(self, _controller, event):
+        """Count touches as activity. The touch that wakes a dimmed screen does nothing else."""
+        kind = event.get_event_type()
+        if kind in (Gdk.EventType.TOUCH_BEGIN, Gdk.EventType.BUTTON_PRESS, Gdk.EventType.KEY_PRESS):
+            self.last_touch = monotonic()
+            if self.dimmed:
+                self.wake()
+                self.swallowing = kind != Gdk.EventType.KEY_PRESS
+                return True
+        if not self.swallowing:
+            return False
+        if kind in (Gdk.EventType.TOUCH_END, Gdk.EventType.TOUCH_CANCEL, Gdk.EventType.BUTTON_RELEASE):
+            self.swallowing = False
+        return True
+
+    def wake(self):
+        self.last_touch = monotonic()
+        if self.dimmed:
+            self.dimmed = False
+            self.set_backlight(self.bright_level)
+
+    def update_dimming(self, state):
+        resting = state.reading.phase in QUIET and not state.stale
+        if not resting:
+            self.wake()
+            return
+        minutes = self.preferences.dim_minutes
+        if self.dimmed or not minutes or monotonic() - self.last_touch < minutes * 60:
+            return
+        try:
+            self.bright_level = max(10, self.backlight.get())
+        except display.DisplayError:
+            return
+        self.dimmed = self.set_backlight(DIM_PERCENT)
+
+    def restart_app(self):
+        self.app.restart = True
+        self.close()
 
     def show_manual_heat(self, _):
         limits = self.oven.dashboard().manual
         if limits:
-            self.entry = ManualEntry(limits)
+            self.entry = ManualEntry(limits, self.preferences.unit)
             self.show_entry()
             self.show_page("heat")
 
@@ -360,9 +419,9 @@ class OvenWindow(Gtk.ApplicationWindow):
         texts = {"temperature": self.entry.temperature_text(), "hold": self.entry.hold_text()}
         for field, (choice, value) in self.entry_fields.items():
             value.set_label(texts[field])
-            self.mark_selected(choice, self.entry.field == field)
+            mark_selected(choice, self.entry.field == field)
         for minutes, preset in self.presets:
-            self.mark_selected(preset, self.entry.minutes == minutes)
+            mark_selected(preset, self.entry.minutes == minutes)
         self.heat_action.set_label(self.entry.action_text())
         self.heat_action.set_sensitive(not self.entry.problem())
 
@@ -372,48 +431,10 @@ class OvenWindow(Gtk.ApplicationWindow):
             self.show_page("dashboard")
             self.refresh()
 
-    def show_settings(self, _):
-        try:
-            self.set_rotation(display.is_rotated())
-            self.rotation.set_sensitive(True)
-            self.rotation_note.set_label("Turns the picture and touch together")
-        except display.DisplayError as error:
-            self.rotation.set_sensitive(False)
-            self.rotation_note.set_label(str(error))
-        self.show_page("settings")
-
-    def set_rotation(self, active):
-        self.setting_rotation = True
-        self.rotation.set_active(active)
-        self.setting_rotation = False
-
-    def on_rotate(self, switch, _):
-        if self.setting_rotation:
-            return
-        wanted = switch.get_active()
-        try:
-            display.rotate(wanted)
-        except display.DisplayError as error:
-            self.set_rotation(not wanted)
-            self.rotation_note.set_label(str(error))
-            return
-        try:
-            display.save_rotation(wanted)
-            self.rotation_note.set_label("Turns the picture and touch together")
-        except OSError:
-            self.rotation_note.set_label("Rotated, but the choice could not be saved")
-
-    @staticmethod
-    def mark_selected(widget, selected):
-        if selected:
-            widget.add_css_class("selected")
-        else:
-            widget.remove_css_class("selected")
-
     def show_profiles(self, _):
         selected = self.oven.dashboard().profile
         for profile, choice in self.choices:
-            self.mark_selected(choice, profile == selected)
+            mark_selected(choice, profile == selected)
         self.show_page("profiles")
 
     def select_profile(self, profile):
@@ -452,6 +473,10 @@ class OvenWindow(Gtk.ApplicationWindow):
 
     def on_close(self, _):
         GLib.source_remove(self.refresh_source)
+        if self.page_timer:
+            GLib.source_remove(self.page_timer)
+        self.wake()
+        self.background.close()
         if self.live:
             self.oven.close()
         return False
@@ -480,9 +505,10 @@ class OvenWindow(Gtk.ApplicationWindow):
         if self.clock.get_label() != clock:
             self.clock.set_label(clock)
         state = self.oven.dashboard()
+        self.update_dimming(state)
         if state == self.previous_state:
             return GLib.SOURCE_CONTINUE
-        self.previous_state = state
+        previous, self.previous_state = self.previous_state, state
         reading, profile = state.reading, state.profile
         phase = reading.phase
         phase_style = {
@@ -504,7 +530,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.stale.set_visible(state.stale)
         target = reading.target
         if target is not None:
-            self.target.set_label(f"{target} °C")
+            self.target.set_label(degrees(target, self.preferences.unit))
         else:
             # A cleared target is only known while the reading is live.
             known = not state.stale and reading.temperature is not None
@@ -516,7 +542,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         if profile and hold and hold.stages > 1:
             summary = f"{profile.kind} · Hold {hold.stage} of {hold.stages}"
         else:
-            summary = profile_summary(profile) if profile else ""
+            summary = profile_summary(profile, self.preferences.unit) if profile else ""
         self.recipe_summary.set_label(summary)
         self.show_progress(state, now)
 
@@ -531,7 +557,25 @@ class OvenWindow(Gtk.ApplicationWindow):
             self.show_page("dashboard")
         if not self.live:
             self.reconnect.set_visible(state.stale)
+        self.show_events(state, previous, clock)
         return GLib.SOURCE_CONTINUE
+
+    def show_events(self, state, previous, clock):
+        """Let faults, finished runs and cooled chambers take over the screen."""
+        notice = self.alerts.update(state, self.preferences.finish_alert, self.preferences.cool_alert)
+        page = self.pages.get_visible_child_name()
+        if state.reading.phase == "Fault":
+            self.show_fault(state, clock)
+            # A new fault interrupts any page. After that the menu stays usable.
+            new = previous is not None and previous.reading.phase != "Fault"
+            if new or page == "dashboard":
+                self.pages.set_visible_child_name("fault")
+                self.header.set_visible(False)
+        elif page == "fault":
+            self.show_page("dashboard")
+        elif notice:
+            self.wake()
+            self.show_notice(*notice, clock, state.reading.temperature)
 
     def show_progress(self, state, now):
         reading, profile = state.reading, state.profile
@@ -547,7 +591,7 @@ class OvenWindow(Gtk.ApplicationWindow):
         else:
             if reading.phase == "Heating" and reading.target is not None:
                 self.bar.update("waiting")
-                bar_text = f"Hold timer starts at {reading.target} °C"
+                bar_text = f"Hold timer starts at {degrees(reading.target, self.preferences.unit)}"
             else:
                 self.bar.update("empty")
             muted = True
@@ -588,6 +632,7 @@ class OvenApp(Gtk.Application):
         if options.moonraker is not None:
             app_id += ".Control" if options.enable_controls else ".Monitor"
         super().__init__(application_id=app_id)
+        self.restart = False
         self.options = options
 
     def do_activate(self):
@@ -598,14 +643,21 @@ class OvenApp(Gtk.Application):
             Gtk.StyleContext.add_provider_for_display(
                 Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
-            rotation = display.load_rotation()
-            if rotation is not None:
-                try:
-                    display.rotate(rotation)
-                except display.DisplayError as error:
-                    print(f"Display rotation was not applied: {error}", file=sys.stderr)
+            self.prepare_display()
             window = OvenWindow(self, self.options)
         window.present()
+
+    @staticmethod
+    def prepare_display():
+        rotation = preferences.load().rotate_180
+        steps = [display.keep_awake]
+        if rotation is not None:
+            steps.append(lambda: display.rotate(rotation))
+        for step in steps:
+            try:
+                step()
+            except display.DisplayError as error:
+                print(f"Display setup: {error}", file=sys.stderr)
 
 
 def main():
@@ -629,7 +681,11 @@ def main():
             options.moonraker = Settings.load(options.moonraker)
         except (OSError, ValueError) as error:
             parser.error(str(error))
-    return OvenApp(options).run([])
+    app = OvenApp(options)
+    code = app.run([])
+    if app.restart:
+        os.execv(sys.executable, [sys.executable, *sys.argv])
+    return code
 
 
 if __name__ == "__main__":

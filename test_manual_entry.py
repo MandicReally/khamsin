@@ -37,6 +37,18 @@ class ManualEntryTests(unittest.TestCase):
             self.assertEqual((self.entry.minutes, self.entry.hold_text()), (minutes, text))
         self.assertEqual(self.entry.action_text(), "Heat to 110 °C, hold 1h 30m, then turn off")
 
+    def test_fahrenheit_is_converted_for_the_controller(self):
+        self.entry = ManualEntry(ManualLimits(30, 230, 1440), "F")
+        for digits, problem in (("85", "Enter 86 to 446 °F"), ("447", "Enter 86 to 446 °F"), ("446", "")):
+            self.entry.select("temperature")
+            self.type(digits)
+            self.assertEqual(self.entry.problem(), problem)
+        self.assertEqual(self.entry.target, 230)
+        self.entry.select("temperature")
+        self.type("231")
+        self.assertEqual(self.entry.target, 111)
+        self.assertIn("Heat to 232 °F", self.entry.action_text())
+
     def test_hold_is_required_and_limited(self):
         self.type("110")
         self.entry.select("hold")

@@ -10,6 +10,14 @@ def clock_time(moment):
     return f"{hour}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
 
 
+def in_unit(celsius, unit):
+    return celsius if unit == "C" else round(celsius * 9 / 5 + 32)
+
+
+def degrees(celsius, unit="C"):
+    return f"{in_unit(celsius, unit)} °{unit}"
+
+
 def duration(minutes):
     hours, minutes = divmod(minutes, 60)
     if not hours:
@@ -46,6 +54,15 @@ def manual_profile(target, minutes):
 
 
 @dataclass(frozen=True)
+class Detail:
+    """One line on the oven status page. Temperatures stay in C until they are shown."""
+
+    name: str
+    text: str = ""
+    temperature: float | None = None
+
+
+@dataclass(frozen=True)
 class HoldProgress:
     stage: int
     stages: int
@@ -75,4 +92,6 @@ class Dashboard:
     stale: bool = False
     detail: str = ""
     can_resume: bool = False
+    fault: str = ""  # The controller's full explanation.
+    recovery: str = ""  # "restart" or "clear" when the touchscreen can recover from the fault.
     manual: ManualLimits | None = None  # Set only while manual heat can start.

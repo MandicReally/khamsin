@@ -1,0 +1,63 @@
+"""Touchscreen choices saved on the device."""
+
+import json
+import os
+from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
+
+from appearance import THEMES
+
+CHOICES = {
+    "rotate_180": (None, False, True),
+    "dim_minutes": (0, 5, 10, 30),
+    "theme": tuple(THEMES),
+    "readout": ("Segments", "Text"),
+    "unit": ("C", "F"),
+    "finish_alert": (True, False),
+    "cool_alert": (0, 40, 50, 60),
+}
+
+
+@dataclass(frozen=True)
+class Preferences:
+    rotate_180: bool | None = None  # None leaves the display as the system set it.
+    brightness: int | None = None  # Percent, or None to leave it alone.
+    dim_minutes: int = 10
+    theme: str = "Amber"
+    readout: str = "Segments"
+    unit: str = "C"
+    finish_alert: bool = True
+    cool_alert: int = 0  # Degrees C, or 0 for off.
+
+
+def valid(name, value):
+    if name == "brightness":
+        return value is None or (type(value) is int and 10 <= value <= 100)
+    return any(value == choice and type(value) is type(choice) for choice in CHOICES[name])
+
+
+def path():
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / "filament-oven-ui" / "settings.json"
+
+
+def load():
+    """Read saved choices, falling back to the default for anything missing or invalid."""
+    try:
+        saved = json.loads(path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return Preferences()
+    if not isinstance(saved, dict):
+        return Preferences()
+    names = [field.name for field in fields(Preferences)]
+    return replace(Preferences(), **{name: saved[name] for name in names
+                                     if name in saved and valid(name, saved[name])})
+
+
+def save(preferences):
+    """Replace the file in one step, so a power cut cannot leave half of it."""
+    target = path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(json.dumps(asdict(preferences), indent=2) + "\n", encoding="utf-8")
+    temporary.replace(target)

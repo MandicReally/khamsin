@@ -13,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from oven_state import MANUAL_FILE, Dashboard, HoldProgress, ManualLimits, Profile, Reading, manual_profile
+from oven_state import MANUAL_FILE, Dashboard, Detail, HoldProgress, ManualLimits, Profile, Reading, manual_profile
 
 POLL_INTERVAL = 1
 STALE_AFTER = 3
@@ -23,6 +23,8 @@ PHASES = {"heating": "Heating", "holding": "Holding", "cooling": "Cooling"}
 STATUS_FIELDS = ["phase", "stage", "stages", "hold_seconds", "hold_started_at"]
 MANUAL_OBJECT = "gcode_macro OVEN_MANUAL_HEAT"
 MANUAL_FIELDS = ["min_target", "max_target", "max_seconds", "target", "seconds"]
+DETAIL_KINDS = ("heater_generic", "gcode_button", "heater_fan", "fan_generic", "temperature_fan",
+                "temperature_sensor")
 REQUEST_ERRORS = (OSError, ValueError, HTTPException)
 
 
@@ -87,9 +89,10 @@ class Settings:
 
 
 class Unavailable(Exception):
-    def __init__(self, phase, detail):
+    def __init__(self, phase, detail, fault=""):
         super().__init__(detail)
         self.phase = phase
+        self.fault = fault
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -119,9 +122,24 @@ class MoonrakerClient:
         return document["result"]
 
     def read(self):
+        try:
+            return self.read_status()
+        except Unavailable as error:
+            if error.phase == "Fault":
+                error.fault = self.fault_message()
+            raise
+
+    def fault_message(self):
+        try:
+            message = mapping(self.request("/printer/info")).get("state_message")
+        except REQUEST_ERRORS:
+            return ""
+        return message.strip() if isinstance(message, str) else ""
+
+    def read_status(self):
         objects = {
             "webhooks": ["state"],
-            "print_stats": ["state", "filename", "total_duration"],
+            "print_stats": ["state", "filename", "total_duration", "message"],
             self.settings.chamber_object: ["temperature", "target"],
             self.settings.status_object: STATUS_FIELDS,
             MANUAL_OBJECT: MANUAL_FIELDS,
@@ -165,6 +183,49 @@ class MoonrakerClient:
     def stop(self):
         self.command("/printer/print/cancel")
 
+    def recover(self, how):
+        if how == "restart":
+            self.command("/printer/firmware_restart")
+            return
+        status = self.read()
+        if mapping(status.get("print_stats")).get("state") != "error":
+            raise Unavailable("Waiting", "The fault has already cleared.")
+        # Clearing the error must never leave a heater on.
+        self.command("/printer/gcode/script", {"script": "TURN_OFF_HEATERS\nSDCARD_RESET_FILE"})
+
+    def power(self, action):
+        """Reboot or shut down the host, or restart Klipper, unless the oven is running or heating."""
+        paths = {"reboot": "/machine/reboot", "shutdown": "/machine/shutdown",
+                 "klipper": "/printer/firmware_restart"}
+        try:
+            status = self.read()
+        except Unavailable as error:
+            # A controller that has faulted holds its heater off, so it may be restarted.
+            if error.phase != "Fault":
+                raise
+        else:
+            chamber = mapping(status.get(self.settings.chamber_object))
+            target = number(chamber.get("target"))
+            if mapping(status.get("print_stats")).get("state") in ACTIVE_JOBS or (target or 0) > 0:
+                raise Unavailable("Busy", "Stop the run first.")
+        self.command(paths[action])
+
+    def details(self):
+        names = mapping(self.request("/printer/objects/list")).get("objects")
+        names = [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
+        wanted = [name for kind in DETAIL_KINDS for name in names if name.split(" ")[0] == kind]
+        if not wanted:
+            return []
+        result = self.request("/printer/objects/query", {"objects": dict.fromkeys(wanted)})
+        status = mapping(mapping(result).get("status"))
+        return [describe(name, mapping(status.get(name))) for name in wanted]
+
+    def versions(self):
+        info = mapping(self.request("/printer/info"))
+        server = mapping(self.request("/server/info"))
+        rows = [("Klipper", info.get("software_version")), ("Moonraker", server.get("moonraker_version"))]
+        return [(name, value if isinstance(value, str) and value else "Unknown") for name, value in rows]
+
     def command(self, path, body=None):
         try:
             result = self.request(path, body, method="POST", timeout=4)
@@ -177,14 +238,40 @@ class MoonrakerClient:
             raise ValueError("Moonraker did not acknowledge the request.")
 
 
+def describe(name, status):
+    """Turn one Klipper object into a line for the oven status page."""
+    kind, _, title = name.partition(" ")
+    title = title.replace("_", " ").strip()
+    title = title[:1].upper() + title[1:]
+    if kind == "gcode_button":
+        words = {"PRESSED": "Closed", "RELEASED": "Open"} if title.lower() == "door" else {
+            "PRESSED": "Pressed", "RELEASED": "Released"}
+        return Detail(title, words.get(status.get("state"), "Unknown"))
+    speed = number(status.get("speed"))
+    running = "Unknown" if speed is None else "Off" if speed == 0 else "On" if speed == 1 else f"{speed:.0%}"
+    if kind in {"heater_fan", "fan_generic"}:
+        return Detail(title, running)
+    temperature = number(status.get("temperature"))
+    if temperature is None:
+        return Detail(title, "No reading")
+    text = ""
+    if kind == "temperature_fan":
+        text = f"Fan {running.lower()}"
+    elif kind == "heater_generic":
+        text = "Heater on" if (number(status.get("target")) or 0) > 0 else "Heater off"
+    return Detail(title, text, temperature)
+
+
 def refusal(error):
     """Return Klipper's own words for a refused command, without the macro name around them."""
     try:
         message = mapping(mapping(json.load(error)).get("error")).get("message")
     except (OSError, ValueError):
         return ""
-    if not isinstance(message, str):
-        return ""
+    return plain(message) if isinstance(message, str) else ""
+
+
+def plain(message):
     return re.sub(r"^Error evaluating '[^']*': (?:[\w.]+: )?", "", message.strip()).strip()
 
 
@@ -242,10 +329,11 @@ class MoonrakerOven:
     def close(self):
         self.worker.shutdown(wait=False, cancel_futures=True)
 
-    def disconnected(self, phase, detail):
+    def disconnected(self, phase, detail, fault=""):
         temperature = self.current.reading.temperature
+        recovery = "restart" if phase == "Fault" and self.enable_controls else ""
         return Dashboard(Reading(phase, temperature), self.current.profile,
-                         stale=temperature is not None, detail=detail)
+                         stale=temperature is not None, detail=detail, fault=fault, recovery=recovery)
 
     def fresh_state(self, now):
         if self.polled_at and now - self.polled_at >= STALE_AFTER:
@@ -273,7 +361,7 @@ class MoonrakerOven:
                 self.current = self.interpret(future.result())
                 self.polled_at = monotonic()
             except Unavailable as error:
-                self.current = self.disconnected(error.phase, str(error))
+                self.current = self.disconnected(error.phase, str(error), error.fault)
             except REQUEST_ERRORS:
                 self.current = self.disconnected("Disconnected", "Moonraker status unavailable.")
 
@@ -302,6 +390,7 @@ class MoonrakerOven:
             known = running_manual_profile(manual) or known
 
         phase, detail, progress = "Waiting", "", None
+        fault = recovery = ""
         if active:
             if known is not None:
                 self.selected = known
@@ -324,6 +413,9 @@ class MoonrakerOven:
                     phase, detail = "Target active", "Clear the heater target in Mainsail."
             elif state == "error":
                 phase, detail = "Fault", "Klipper reported a job error. See Mainsail."
+                message = job.get("message")
+                fault = plain(message) if isinstance(message, str) else ""
+                recovery = "clear" if self.enable_controls else ""
             else:
                 detail = "Waiting for Klipper job status."
 
@@ -332,13 +424,15 @@ class MoonrakerOven:
         if temperature is None:
             # An active job can still be cancelled when the sensor reading is missing.
             return Dashboard(Reading("Sensor missing", self.current.reading.temperature),
-                             profile, can_stop=can_stop, stale=self.current.reading.temperature is not None,
+                             profile, can_stop=can_stop, fault=fault, recovery=recovery,
+                             stale=self.current.reading.temperature is not None,
                              detail="Check the configured chamber object.")
         ready = self.enable_controls and idle and phase != "Target active"
         can_start = ready and profile is not None
         return Dashboard(Reading(phase, round(temperature), round(target) if target and target > 0 else None,
                                  progress), profile, can_start, can_stop, detail=detail,
-                         can_resume=can_resume, manual=manual_limits(manual) if ready else None)
+                         can_resume=can_resume, fault=fault, recovery=recovery,
+                         manual=manual_limits(manual) if ready else None)
 
     def choose(self, profile):
         if self.dashboard().can_start and profile in self.profiles:
@@ -359,6 +453,22 @@ class MoonrakerOven:
             self.selected = manual_profile(target, minutes)
             self.current = replace(self.current, profile=self.selected)
             self.send("Start", self.client.heat, target, minutes)
+
+    def recover(self):
+        how = self.dashboard().recovery
+        if how:
+            self.send("Restart" if how == "restart" else "Clear", self.client.recover, how)
+
+    def details(self):
+        return self.client.details()
+
+    def versions(self):
+        return self.client.versions()
+
+    def power(self, action):
+        if not self.enable_controls:
+            raise Unavailable("Read only", "Controls are turned off.")
+        self.client.power(action)
 
     def resume(self):
         if self.dashboard().can_resume:

@@ -9,9 +9,9 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
 import segments as seg
+from appearance import FONT
+from oven_state import in_unit
 
-UNIT = "°C"
-UNIT_FONT = "DejaVu Sans"
 GLOW_STROKES = ((0.10, 0.08), (0.06, 0.12), (0.03, 0.18))  # (width per digit height, opacity)
 BAR_TROUGH = "#1e2328"
 BAR_DASH = "#4a535c"
@@ -44,6 +44,8 @@ class SegmentReadout(Gtk.DrawingArea):
         self.theme = theme
         self.value = None
         self.stale = False
+        self.unit = "C"
+        self.style = "Segments"
         self.set_size_request(240, 90)
         self.set_draw_func(self.draw)
 
@@ -52,19 +54,49 @@ class SegmentReadout(Gtk.DrawingArea):
             self.value, self.stale = value, stale
             self.queue_draw()
 
-    def draw(self, _area, cr, width, height):
-        cr.select_font_face(UNIT_FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    def restyle(self, theme, style, unit):
+        self.theme, self.style, self.unit = theme, style, unit
+        self.queue_draw()
+
+    def draw_text(self, cr, width, height, color):
+        """Draw the reading in the interface font, right-aligned so the last digit stays put."""
+        text = "—" if self.value is None else str(in_unit(self.value, self.unit))
+        unit = f"°{self.unit}"
+        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(100)
-        unit_per_height = cr.text_extents(UNIT).x_advance / 100 * seg.UNIT_SIZE
+        widest, digit = cr.text_extents("000").x_advance, cr.text_extents("0")
+        unit_width = cr.text_extents("°C").x_advance * 0.3
+        size = min((width - 8) / (widest + 10 + unit_width), (height - 12) / digit.height)
+        if size <= 0:
+            return
+        cr.set_source_rgb(*color)
+        cr.set_font_size(100 * size)
+        baseline = height / 2 - (digit.y_bearing + digit.height / 2) * size
+        cr.move_to(4 + widest * size - cr.text_extents(text).x_advance, baseline)
+        cr.show_text(text)
+        cr.set_font_size(30 * size)
+        top = baseline + digit.y_bearing * size
+        cr.move_to(4 + (widest + 10) * size, top - cr.text_extents(unit).y_bearing)
+        cr.show_text(unit)
+
+    def draw(self, _area, cr, width, height):
+        lit = seg.hex_rgb(self.theme.stale if self.stale else self.theme.lit)
+        if self.style == "Text":
+            self.draw_text(cr, width, height, lit)
+            return
+        unit = f"°{self.unit}"
+        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(100)
+        # The wider unit sets the size, so switching units never resizes the digits.
+        unit_per_height = cr.text_extents("°C").x_advance / 100 * seg.UNIT_SIZE
         size = seg.fit_height(width, height, unit_per_height)
         if size < 1:
             return
         top = (height - size) / 2
         lean = seg.SLANT * size
         polygons = seg.segment_polygons(size)
-        lit = seg.hex_rgb(self.theme.stale if self.stale else self.theme.lit)
         glow = None if self.stale else seg.hex_rgb(self.theme.glow)
-        text = seg.slot_text(self.value)
+        text = seg.slot_text(None if self.value is None else in_unit(self.value, self.unit))
 
         def digit_space(slot):
             # Slant the digit so its top leans right and its bottom-left corner stays in the cell.
@@ -100,11 +132,11 @@ class SegmentReadout(Gtk.DrawingArea):
             cr.restore()
 
         cr.set_font_size(seg.UNIT_SIZE * size)
-        extents = cr.text_extents(UNIT)
+        extents = cr.text_extents(unit)
         digits = seg.SLOTS * seg.WIDTH + (seg.SLOTS - 1) * seg.GAP
         cr.move_to((seg.PAD + digits + seg.SLANT + seg.UNIT_SPACE) * size, top - extents.y_bearing)
         cr.set_source_rgb(*lit)
-        cr.show_text(UNIT)
+        cr.show_text(unit)
 
 
 class HoldBar(Gtk.DrawingArea):
@@ -116,6 +148,10 @@ class HoldBar(Gtk.DrawingArea):
         self.state = ("empty",)
         self.set_size_request(-1, 26)
         self.set_draw_func(self.draw)
+
+    def restyle(self, theme):
+        self.theme = theme
+        self.queue_draw()
 
     def update(self, mode, weights=(), stage=0, fraction=0.0):
         state = (mode, tuple(weights), stage, round(fraction, 4))

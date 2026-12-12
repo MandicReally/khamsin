@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import display
@@ -63,13 +64,26 @@ class DisplayTests(unittest.TestCase):
             display.rotate(True)
         self.assertFalse(self.commands)
 
-    def test_remembers_choice(self):
-        with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", {"XDG_CONFIG_HOME": folder}):
-            self.assertIsNone(display.load_rotation())
-            display.save_rotation(True)
-            self.assertIs(display.load_rotation(), True)
-            display.settings_path().write_text("broken", encoding="utf-8")
-            self.assertIsNone(display.load_rotation())
+
+class BacklightTests(unittest.TestCase):
+    def test_sets_levels_as_percentages(self):
+        with tempfile.TemporaryDirectory() as folder:
+            panel = Path(folder) / "10-0045"
+            panel.mkdir()
+            (panel / "max_brightness").write_text("31\n")
+            (panel / "brightness").write_text("31\n")
+            backlight = display.Backlight(Path(folder))
+            self.assertEqual((backlight.problem, backlight.get()), ("", 100))
+            backlight.set(50)
+            self.assertEqual((panel / "brightness").read_text(), "16")
+            backlight.set(0)
+            self.assertEqual((panel / "brightness").read_text(), "1")
+
+    def test_reports_a_display_without_a_backlight(self):
+        backlight = display.Backlight(Path("missing"))
+        self.assertTrue(backlight.problem)
+        with self.assertRaises(display.DisplayError):
+            backlight.set(50)
 
 
 if __name__ == "__main__":

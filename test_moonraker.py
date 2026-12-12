@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from moonraker import MoonrakerOven, Settings
+from moonraker import MoonrakerOven, Settings, Unavailable
 from oven_state import MANUAL_FILE
 
 CHAMBER = "temperature_sensor oven_ui_host"
@@ -20,7 +20,11 @@ LIMITS = {"min_target": 30, "max_target": 230, "max_seconds": 86400}
 class FakeMoonraker(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/server/info":
-            self.reply({"klippy_state": self.server.klipper})
+            self.reply({"klippy_state": self.server.klipper, "moonraker_version": "v0.9"})
+        elif self.path == "/printer/info":
+            self.reply({"state_message": self.server.message, "software_version": "v0.13"})
+        elif self.path == "/printer/objects/list":
+            self.reply({"objects": ["gcode", "toolhead", *self.server.status]})
         else:
             self.send_error(404)
 
@@ -36,6 +40,10 @@ class FakeMoonraker(BaseHTTPRequestHandler):
             objects = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["objects"]
             self.server.queries.append(objects)
             self.reply({"status": self.server.status})
+        elif path.path in ("/machine/reboot", "/machine/shutdown", "/printer/firmware_restart"):
+            self.server.commands.append((path.path,))
+            self.server.klipper = "ready"
+            self.reply("ok")
         elif path.path == "/printer/print/start":
             filename = parse_qs(path.query)["filename"][0]
             self.server.commands.append(("start", filename))
@@ -57,6 +65,10 @@ class FakeMoonraker(BaseHTTPRequestHandler):
             self.server.commands.append(("script", script))
             if self.server.refusal:
                 self.reply_error(self.server.refusal)
+                return
+            if "SDCARD_RESET_FILE" in script:
+                self.server.idle()
+                self.reply("ok")
                 return
             self.server.active("heating", duration=1, filename=MANUAL_FILE)
             self.server.status[MANUAL] = {**LIMITS, "target": 110, "seconds": 5400}
@@ -89,6 +101,7 @@ class TestServer(ThreadingHTTPServer):
         self.klipper = "ready"
         self.unavailable = False
         self.refusal = ""
+        self.message = ""
         self.commands = []
         self.queries = []
         self.idle()
@@ -272,6 +285,63 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         oven.resume()
         self.wait_for(oven, "Stopped")
         self.assertFalse(self.server.commands)
+
+    def test_shutdown_explains_itself_and_can_restart(self):
+        self.server.klipper = "shutdown"
+        self.server.message = "Heater chamber not heating at expected rate\nSee the config reference."
+        self.assertEqual(self.wait_for(self.backend(), "Fault").recovery, "")
+        oven = self.backend(controls=True)
+        fault = self.wait_for(oven, "Fault")
+        self.assertEqual((fault.fault, fault.recovery), (self.server.message, "restart"))
+        oven.recover()
+        self.assertEqual(self.wait_for(oven, "Idle").fault, "")
+        self.assertEqual(self.server.commands, [("/printer/firmware_restart",)])
+
+    def test_job_error_clears_with_the_heater_off(self):
+        self.server.idle(state="error")
+        self.server.status["print_stats"]["message"] = (
+            "Error evaluating 'gcode_macro _X:gcode': gcode.CommandError: The chamber took too long")
+        oven = self.backend(controls=True)
+        fault = self.wait_for(oven, "Fault")
+        self.assertEqual((fault.fault, fault.recovery), ("The chamber took too long", "clear"))
+        oven.recover()
+        self.wait_for(oven, "Idle")
+        self.assertEqual(self.server.commands, [("script", "TURN_OFF_HEATERS\nSDCARD_RESET_FILE")])
+
+    def test_power_is_refused_while_running_heating_or_read_only(self):
+        oven = self.backend(controls=True)
+        with self.assertRaises(Unavailable):
+            self.backend().power("reboot")
+        self.server.active()
+        with self.assertRaises(Unavailable):
+            oven.power("shutdown")
+        self.server.idle()
+        self.server.status[CHAMBER]["target"] = 50
+        with self.assertRaises(Unavailable):
+            oven.power("klipper")
+        self.assertFalse(self.server.commands)
+        self.server.idle()
+        oven.power("reboot")
+        self.server.klipper = "shutdown"
+        oven.power("klipper")
+        self.assertEqual(self.server.commands, [("/machine/reboot",), ("/printer/firmware_restart",)])
+
+    def test_status_lines_describe_the_oven(self):
+        self.server.status.update({
+            "heater_generic chamber": {"temperature": 72.4, "target": 80, "power": 1},
+            "gcode_button door": {"state": "RELEASED"},
+            "heater_fan convection_fan": {"speed": 1.0},
+            "temperature_fan Electronic_Box": {"temperature": 34.2, "speed": 0.0},
+            "temperature_sensor broken": {"temperature": None},
+        })
+        oven = self.backend()
+        rows = {detail.name: (detail.text, detail.temperature) for detail in oven.details()}
+        self.assertEqual(rows["Chamber"], ("Heater on", 72.4))
+        self.assertEqual(rows["Door"], ("Open", None))
+        self.assertEqual(rows["Convection fan"], ("On", None))
+        self.assertEqual(rows["Electronic Box"], ("Fan off", 34.2))
+        self.assertEqual(rows["Broken"], ("No reading", None))
+        self.assertEqual(oven.versions(), [("Klipper", "v0.13"), ("Moonraker", "v0.9")])
 
     def test_missing_hold_status_never_invents_a_timer(self):
         self.server.active(duration=1)

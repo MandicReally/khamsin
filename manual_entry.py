@@ -1,13 +1,19 @@
 """Keypad entry for a manual target and hold time."""
 
-from oven_state import duration
+from math import ceil, floor
+
+from oven_state import degrees, duration
 
 PRESETS = (30, 60, 240, 480)
 
 
 class ManualEntry:
-    def __init__(self, limits):
+    def __init__(self, limits, unit="C"):
         self.limits = limits
+        self.unit = unit
+        low, high = limits.min_target, limits.max_target
+        self.low = low if unit == "C" else ceil(low * 9 / 5 + 32)
+        self.high = high if unit == "C" else floor(high * 9 / 5 + 32)
         self.temperature = ""
         self.hold = "30"
         self.field = "temperature"
@@ -38,7 +44,9 @@ class ManualEntry:
 
     @property
     def target(self):
-        return int(self.temperature or 0)
+        """The target in whole degrees C, which is what the controller uses."""
+        typed = int(self.temperature or 0)
+        return typed if self.unit == "C" else round((typed - 32) * 5 / 9)
 
     @property
     def minutes(self):
@@ -46,7 +54,7 @@ class ManualEntry:
         return value // 100 * 60 + value % 100
 
     def temperature_text(self):
-        return f"{self.temperature or '—'} °C"
+        return f"{self.temperature or '—'} °{self.unit}"
 
     def hold_text(self):
         value = int(self.hold or 0)
@@ -55,11 +63,11 @@ class ManualEntry:
     def problem(self):
         if not self.temperature:
             return "Enter a temperature"
-        if not self.limits.min_target <= self.target <= self.limits.max_target:
-            return f"Enter {self.limits.min_target} to {self.limits.max_target} °C"
+        if not self.low <= int(self.temperature) <= self.high:
+            return f"Enter {self.low} to {self.high} °{self.unit}"
         if not 1 <= self.minutes <= self.limits.max_minutes:
             return f"Enter a hold from 1m to {duration(self.limits.max_minutes)}"
         return ""
 
     def action_text(self):
-        return self.problem() or f"Heat to {self.target} °C, hold {duration(self.minutes)}, then turn off"
+        return self.problem() or f"Heat to {degrees(self.target, self.unit)}, hold {duration(self.minutes)}, then turn off"
