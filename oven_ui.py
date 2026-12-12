@@ -357,7 +357,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             preset.set_label(duration(minutes))
         self.readout.restyle(COLORS[chosen.temperature_color].readout, chosen.readout, chosen.unit,
                              STYLES[chosen.style].font)
-        self.notice_word.restyle(STYLES[chosen.style].font)
+        for word in (self.notice_word, self.fault_word):
+            word.restyle(STYLES[chosen.style].font)
         self.bar.restyle(COLORS[chosen.accent_color].readout)
         for show in self.cycles:
             show()

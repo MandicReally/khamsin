@@ -128,14 +128,12 @@
 .message { padding: 22px 28px; }
 .message-title { font-size: 62px; }
 .message-text { font-size: 40px; color: #d0d6db; }
-.notice { border-radius: 12px; padding: 22px; }
-.notice.done { background: #2be05a; }
-.notice.cool { background: #38c6ff; }
-.screen .notice label { color: #05140a; }
+.notice { background: #0b0e11; border: 3px solid; border-radius: 12px; padding: 19px; }
+.notice-done { border-color: #2be05a; }
+.notice-cool { border-color: #38c6ff; }
 .notice-caption { font-size: 46px; }
 .notice-temperature { font-size: 72px; }
 .fault { border: 3px solid #e0313c; }
-.fault .message-title { color: #ff5548; }
 .fault-reason { font-size: 46px; }
 
 popover > contents { background: #0b0d10; border: 1px solid #56616b; }

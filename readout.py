@@ -16,7 +16,8 @@ BAR_TROUGH = "#1e2328"
 BAR_DASH = "#4a535c"
 BAR_GAP = 4
 BAR_RADIUS = 8
-NOTICE_INK = "#05140a"  # Matches .notice in style.css.
+HEADLINES = {"DONE": "#2be05a", "COOL": "#38c6ff", "FAULT": "#ff5548"}  # Match the borders in style.css.
+HEADLINE_FILL = 0.85  # Leaves some air around the word.
 
 
 def outline(cr, points):
@@ -158,11 +159,11 @@ class SegmentReadout(Gtk.DrawingArea):
 
 
 class Headline(Gtk.DrawingArea):
-    """One word, drawn as large as the space allows so it reads from across the room."""
+    """One large word that reads from across the room."""
 
-    def __init__(self):
-        super().__init__(hexpand=True, vexpand=True)
-        self.text = ""
+    def __init__(self, text="DONE"):
+        super().__init__(hexpand=True)
+        self.text = text
         self.font = "VT323"
         self.set_draw_func(self.draw)
 
@@ -180,8 +181,9 @@ class Headline(Gtk.DrawingArea):
         ink = cr.text_extents(self.text)
         if not ink.width or not ink.height:
             return
-        size = min(width / (ink.width + 3), height / ink.height)  # The 3 is for show_bold.
-        cr.set_source_rgb(*seg.hex_rgb(NOTICE_INK))
+        # The 3 is for show_bold.
+        size = min(width / (ink.width + 3), height / ink.height) * HEADLINE_FILL
+        cr.set_source_rgb(*seg.hex_rgb(HEADLINES[self.text]))
         cr.set_font_size(100 * size)
         cr.move_to((width - (ink.width + 3) * size) / 2 - ink.x_bearing * size,
                    (height - ink.height * size) / 2 - ink.y_bearing * size)

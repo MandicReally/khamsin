@@ -624,13 +624,23 @@ class MenuPages:
         panel.set_vexpand(True)
         panel.add_css_class("message")
         panel.add_css_class("fault")
-        panel.append(label("Oven fault", "message-title"))
+        top = box(spacing=16)
+        self.fault_word = Headline("FAULT")
+        self.fault_word.set_size_request(-1, 150)
+        top.append(self.fault_word)
+        reading = box(vertical=True)
+        reading.set_valign(Gtk.Align.CENTER)
+        self.fault_temperature = label(style="notice-temperature")
+        self.fault_time = label(style="summary")
+        for text in (self.fault_temperature, self.fault_time):
+            text.set_xalign(1)
+            reading.append(text)
+        top.append(reading)
+        panel.append(top)
         self.fault_title = wrapped(style="fault-reason")
         panel.append(self.fault_title)
         self.fault_text = wrapped(style="message-text")
         panel.append(self.fault_text)
-        self.fault_reading = label(style="summary")
-        panel.append(self.fault_reading)
         page.append(scroller(panel))
         actions = box(style="actions")
         actions.set_homogeneous(True)
@@ -648,14 +658,14 @@ class MenuPages:
         first, _, rest = state.fault.partition("\n")
         self.fault_title.set_label(first or state.detail or "Klipper reported a fault")
         if state.recovery == "clear" or (state.recovery == "" and not state.stale):
-            text = "The run ended with an error. Confirm the target reads Off before you start another."
+            text = "The run ended with an error. Check that the target reads Off before starting again."
         else:
-            text = "Klipper has shut down and commanded the heater off. Find the cause before restarting."
+            text = "Klipper commanded the heater off. Find the cause before restarting."
         rest = " ".join(rest.split())
         self.fault_text.set_label(f"{text}\n\n{rest}" if rest else text)
         temperature = state.reading.temperature
-        self.fault_reading.set_label(
-            f"Last reading {degrees(temperature, self.preferences.unit)} at {when}" if temperature is not None else "")
+        self.fault_temperature.set_label(degrees(temperature, self.preferences.unit) if temperature is not None else "")
+        self.fault_time.set_label(f"at {when}")
         self.fault_recover.set_label("Clear" if state.recovery == "clear" else "Restart Klipper")
         self.fault_recover.set_visible(bool(state.recovery))
 
@@ -664,6 +674,7 @@ class MenuPages:
         self.notice_panel = box(vertical=True, spacing=14, style="notice")
         self.notice_panel.set_vexpand(True)
         self.notice_word = Headline()
+        self.notice_word.set_vexpand(True)
         self.notice_panel.append(self.notice_word)
         details = box(spacing=16)
         self.notice_caption = label(style="notice-caption")
@@ -678,7 +689,7 @@ class MenuPages:
         return page
 
     def show_notice(self, word, caption, when):
-        self.notice_panel.set_css_classes(["notice", word.lower()])
+        self.notice_panel.set_css_classes(["notice", f"notice-{word.lower()}"])
         self.notice_word.update(word)
         self.notice_caption.set_label(f"{caption} {when}")
         self.show_page("notice")
