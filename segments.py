@@ -35,7 +35,8 @@ class Theme:
     bar: str
 
 
-AMBER = Theme(lit="#ffb347", glow="#ff9a1f", ghost="#1c252e", stale="#56636f", bar="#ffb45d")
+# The PiTFT43 lifts dark tones and shifts amber toward yellow, so this sits darker and more orange.
+AMBER = Theme(lit="#ff8a00", glow="#ff6a00", ghost="#15110c", stale="#6b747c", bar="#ff8a00")
 
 
 def hex_rgb(color):

@@ -1,32 +1,32 @@
 .screen {
-    background: #10161c;
-    color: #f3f5f7;
+    background: #000000;
+    color: #ffffff;
     font-family: "DejaVu Sans", "Segoe UI", sans-serif;
 }
 
 .screen { padding: 10px 14px 14px; }
 .header { margin-bottom: 8px; min-height: 26px; padding: 0 4px; }
-.link, .clock { color: #8b99a7; font-size: 15px; font-weight: 700; }
+.link, .clock { color: #a3acb4; font-size: 15px; font-weight: 700; }
 .link-dot { font-size: 12px; }
 .page, .actions { border-spacing: 10px; }
 
 .card {
-    background: #19222b;
-    border: 1px solid #35424f;
+    background: #0b0d10;
+    border: 1px solid #2c333a;
     border-radius: 12px;
     padding: 12px 18px 14px;
 }
 
 /* The temperature sits in a darker, recessed panel, like an LED display window. */
 .chamber {
-    background: #0b1015;
-    border-color: #2b3640;
+    background: #000000;
+    border-color: #2c333a;
     box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.55);
     padding: 12px 20px 14px 16px;
 }
 
 .caption {
-    color: #b4c1cd;
+    color: #d0d6db;
     font-size: 13px;
     font-weight: 700;
     letter-spacing: 0.8px;
@@ -34,15 +34,15 @@
 }
 
 .target { font-size: 34px; font-weight: 700; }
-.hot { color: #ffc375; }
-.cool { color: #87dbcc; }
-.alarm { color: #ff9c96; }
-.ok { color: #5fd39a; }
-.muted { color: #8b99a7; }
+.hot { color: #ff9414; }
+.cool { color: #2fe0c0; }
+.alarm { color: #ff5548; }
+.ok { color: #19d67c; }
+.muted { color: #a3acb4; }
 .stale {
-    background: #44282b;
+    background: #5c0d10;
     border-radius: 5px;
-    color: #ffada7;
+    color: #ffffff;
     font-size: 12px;
     font-weight: 700;
     padding: 3px 7px;
@@ -50,36 +50,36 @@
 
 .recipe { font-size: 26px; font-weight: 700; }
 .phase { font-size: 24px; font-weight: 700; }
-.summary { color: #b4c1cd; font-size: 16px; }
-.bar-text { color: #8b99a7; font-size: 15px; font-weight: 600; }
+.summary { color: #d0d6db; font-size: 16px; }
+.bar-text { color: #a3acb4; font-size: 15px; font-weight: 600; }
 .footer { min-height: 36px; }
 .remaining { font-size: 30px; font-weight: 700; }
-.detail { color: #b4c1cd; font-size: 18px; font-weight: 600; }
+.detail { color: #d0d6db; font-size: 18px; font-weight: 600; }
 
 .screen button, .screen .simulation > button {
-    background: #232e38;
-    border: 1px solid #526171;
+    background: #171b20;
+    border: 1px solid #56616b;
     border-radius: 10px;
     box-shadow: none;
-    color: #f3f5f7;
+    color: #ffffff;
     padding: 0 14px;
 }
 
-.screen button:hover, .screen .simulation > button:hover { background: #303d49; }
-.screen button:active, .screen .simulation > button:active { background: #1a242c; }
+.screen button:hover, .screen .simulation > button:hover { background: #242a31; }
+.screen button:active, .screen .simulation > button:active { background: #0d1013; }
 .screen button:focus-visible, .screen .simulation > button:focus-visible {
-    outline: 2px solid #f3f5f7;
+    outline: 2px solid #ffffff;
     outline-offset: 2px;
 }
 
 .screen .simulation > button {
     min-height: 26px;
     font-size: 13px;
-    color: #d2dce4;
+    color: #d0d6db;
     padding: 0 10px;
 }
 
-popover > contents { background: #19222b; border: 1px solid #526171; }
+popover > contents { background: #0b0d10; border: 1px solid #56616b; }
 .scenarios { padding: 4px; }
 .scenario { min-height: 42px; font-size: 15px; }
 .action { min-height: 64px; font-size: 21px; font-weight: 700; }
@@ -87,20 +87,20 @@ button.start, button.stop { min-width: 150px; }
 .screen button.pick { padding: 0 18px; }
 .pick .caption { font-size: 11px; }
 .pick-name { font-size: 21px; font-weight: 700; }
-.chevron { color: #8b99a7; font-size: 28px; }
-.screen button.start { background: #ffc375; border-color: #ffc375; color: #231806; }
-.screen button.start:hover { background: #ffcf93; }
-.screen button.start:active { background: #efa94f; }
-.screen button.stop { background: #72333a; border-color: #be6b71; }
-.screen button.stop:hover { background: #883d43; }
-.screen button.stop:active { background: #5b282e; }
+.chevron { color: #a3acb4; font-size: 28px; }
+.screen button.start { background: #ff9414; border-color: #ff9414; color: #231806; }
+.screen button.start:hover { background: #ffa83d; }
+.screen button.start:active { background: #d97700; }
+.screen button.stop { background: #a80f1a; border-color: #e0313c; }
+.screen button.stop:hover { background: #c21823; }
+.screen button.stop:active { background: #7d0a12; }
 /* Every disabled action, Stop included, drops to the same muted look so it never reads as pressable. */
-.screen button.action:disabled { background: #151c23; border-color: #2c3743; color: #5d6a76; }
-.screen button.action:disabled label { color: #5d6a76; }
+.screen button.action:disabled { background: #070809; border-color: #20252a; color: #59626a; }
+.screen button.action:disabled label { color: #59626a; }
 .picker { border-spacing: 8px; }
 .picker-title { font-size: 26px; font-weight: 700; }
 .choice { min-height: 57px; }
-.screen button.choice.selected { background: #2b2a22; border-color: #ffc375; }
+.screen button.choice.selected { background: #2b1900; border-color: #ff9414; }
 
 .compact { padding: 8px 10px 10px; }
 .compact .header { margin-bottom: 6px; }

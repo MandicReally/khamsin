@@ -13,8 +13,8 @@ import segments as seg
 UNIT = "°C"
 UNIT_FONT = "DejaVu Sans"
 GLOW_STROKES = ((0.10, 0.08), (0.06, 0.12), (0.03, 0.18))  # (width per digit height, opacity)
-BAR_TROUGH = "#2e3a45"
-BAR_DASH = "#3d4a56"
+BAR_TROUGH = "#1e2328"
+BAR_DASH = "#4a535c"
 BAR_GAP = 4
 BAR_RADIUS = 8
 

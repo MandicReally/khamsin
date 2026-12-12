@@ -59,7 +59,8 @@ class OvenSimulation:
         for stage, hold in enumerate(self.profile.holds, start=1):
             if elapsed < WARMUP:
                 temperature = round(previous_target + (hold.target - previous_target) * elapsed / WARMUP)
-                return Reading("Heating", temperature, hold.target)
+                phase = "Cooling" if previous_target > hold.target else "Heating"
+                return Reading(phase, temperature, hold.target)
             elapsed -= WARMUP
             if elapsed < HOLD + HOLD_END:
                 seconds = hold.minutes * 60
@@ -79,7 +80,7 @@ class OvenSimulation:
             return Dashboard(Reading("Disconnected", reading.temperature), self.profile, stale=True,
                              detail="Showing the last chamber reading.")
         detail = {
-            "Cooling": "Heater target cleared.",
+            "Cooling": "Heater target cleared." if reading.target is None else "Cooling to target.",
             "Fault": "Fan feedback lost.",
         }.get(reading.phase, "")
         return Dashboard(reading, self.profile, self.can_start(reading), self.can_stop(reading), detail=detail)
@@ -89,7 +90,9 @@ class OvenSimulation:
         return round(temperature + (AMBIENT - temperature) * elapsed / COOLDOWN)
 
     def can_start(self, reading):
-        return self.last_reading is None and reading.phase in {"Idle", "Complete", "Stopped"}
+        # A stopped run leaves a warm chamber, which must not block the next run.
+        stopped = reading.phase == "Cooling" and self.stopped_at is not None
+        return self.last_reading is None and (stopped or reading.phase in {"Idle", "Complete", "Stopped"})
 
     def can_stop(self, reading):
         return (
@@ -99,10 +102,12 @@ class OvenSimulation:
         )
 
     def choose(self, profile):
-        if self.can_start(self.reading()):
+        reading = self.reading()
+        if self.can_start(reading):
             self.profile = profile
             self.started_at = None
-            self.stopped_at = None
+            if reading.phase != "Cooling":
+                self.stopped_at = None
 
     def start(self):
         reading = self.reading()
