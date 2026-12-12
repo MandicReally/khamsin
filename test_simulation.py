@@ -43,6 +43,14 @@ class StopAndRestartTests(unittest.TestCase):
         self.now += WARMUP
         self.assertEqual(self.oven.dashboard().reading.phase, "Holding")
 
+    def test_manual_heat_runs_like_a_profile(self):
+        self.oven.heat(110, 30)
+        state = self.oven.dashboard()
+        self.assertEqual((state.profile.name, state.reading.target), ("Manual heat", 110))
+        self.assertIsNone(state.manual)
+        self.now += WARMUP
+        self.assertEqual(self.oven.dashboard().reading.hold.seconds_left, 1800)
+
     def test_stopped_run_still_settles_at_ambient(self):
         self.stop_warm("ASA")
         self.now += COOLDOWN

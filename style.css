@@ -34,6 +34,12 @@
 }
 
 .target { font-size: 34px; font-weight: 700; }
+.screen button.target-button { padding: 8px 16px; min-width: 132px; }
+/* When the target is locked it stays readable and just stops looking like a button. */
+.screen button.target-button:disabled { background: transparent; border-color: transparent; color: #ffffff; }
+.screen button.target-button:disabled .target { color: #ffffff; }
+.screen button.target-button:disabled .muted { color: #a3acb4; }
+.screen button.target-button:disabled .caption { color: #d0d6db; }
 .hot { color: #ff9414; }
 .cool { color: #2fe0c0; }
 .alarm { color: #ff5548; }
@@ -78,6 +84,21 @@
     color: #d0d6db;
     padding: 0 10px;
 }
+
+.screen button.menu { min-width: 48px; min-height: 40px; font-size: 24px; }
+.title-row { min-height: 48px; }
+.screen button.back { min-width: 100px; min-height: 48px; font-size: 19px; font-weight: 700; }
+.entry-value { font-size: 36px; font-weight: 700; }
+.screen button.entry { padding: 4px 18px; }
+.screen button.entry.selected, .screen button.preset.selected { background: #2b1900; border-color: #ff9414; }
+.entry.selected .entry-value { color: #ff9414; }
+.preset { min-height: 54px; font-size: 19px; font-weight: 700; }
+.screen button.key { min-height: 40px; min-width: 60px; padding: 0; font-size: 25px; font-weight: 700; }
+.screen button.key-word { font-size: 18px; }
+.setting { font-size: 21px; font-weight: 700; }
+.screen switch { min-width: 76px; min-height: 40px; border-radius: 22px; background: #242a31; border: 1px solid #56616b; }
+.screen switch:checked { background: #ff9414; border-color: #ff9414; }
+.screen switch > slider { min-width: 36px; min-height: 36px; border-radius: 20px; background: #ffffff; }
 
 popover > contents { background: #0b0d10; border: 1px solid #56616b; }
 .scenarios { padding: 4px; }

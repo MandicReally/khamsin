@@ -2,13 +2,15 @@
 
 from time import monotonic
 
-from oven_state import Dashboard, Hold, HoldProgress, Profile, Reading
+from oven_state import Dashboard, Hold, HoldProgress, ManualLimits, Profile, Reading, manual_profile
 
 PROFILES = (
     Profile("PPA-CF", "Drying", (Hold(120, 600),)),
     Profile("ASA", "Drying", (Hold(80, 240),)),
     Profile("PPS-CF", "Annealing", (Hold(150, 60), Hold(200, 360))),
 )
+
+MANUAL_LIMITS = ManualLimits(30, 230, 24 * 60)
 
 SCENES = (
     ("idle", "Idle"),
@@ -83,7 +85,9 @@ class OvenSimulation:
             "Cooling": "Heater target cleared." if reading.target is None else "Cooling to target.",
             "Fault": "Fan feedback lost.",
         }.get(reading.phase, "")
-        return Dashboard(reading, self.profile, self.can_start(reading), self.can_stop(reading), detail=detail)
+        can_start = self.can_start(reading)
+        return Dashboard(reading, self.profile, can_start, self.can_stop(reading), detail=detail,
+                         manual=MANUAL_LIMITS if can_start else None)
 
     @staticmethod
     def cooling_temperature(temperature, elapsed):
@@ -115,6 +119,11 @@ class OvenSimulation:
             self.initial_temperature = reading.temperature
             self.started_at = self.clock()
             self.stopped_at = None
+
+    def heat(self, target, minutes):
+        if self.can_start(self.reading()):
+            self.choose(manual_profile(target, minutes))
+            self.start()
 
     def stop(self):
         reading = self.reading()

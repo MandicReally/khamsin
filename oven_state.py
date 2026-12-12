@@ -10,6 +10,13 @@ def clock_time(moment):
     return f"{hour}:{moment.minute:02d} {'AM' if moment.hour < 12 else 'PM'}"
 
 
+def duration(minutes):
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f"{minutes}m"
+    return f"{hours}h {minutes:02d}m" if minutes else f"{hours}h"
+
+
 @dataclass(frozen=True)
 class Hold:
     target: int
@@ -22,6 +29,20 @@ class Profile:
     kind: str
     holds: tuple[Hold, ...] = ()
     filename: str | None = None
+
+
+@dataclass(frozen=True)
+class ManualLimits:
+    min_target: int
+    max_target: int
+    max_minutes: int
+
+
+MANUAL_FILE = "oven-manual-heat.gcode"
+
+
+def manual_profile(target, minutes):
+    return Profile("Manual heat", "", (Hold(target, minutes),), MANUAL_FILE)
 
 
 @dataclass(frozen=True)
@@ -53,3 +74,4 @@ class Dashboard:
     can_stop: bool = False
     stale: bool = False
     detail: str = ""
+    manual: ManualLimits | None = None  # Set only while manual heat can start.

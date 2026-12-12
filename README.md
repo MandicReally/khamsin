@@ -30,6 +30,22 @@ With no arguments, the app uses the simulator. Choose a profile and tap **Start*
 
 Omit `--enable-controls` for read-only monitoring. For your oven, copy the example to `moonraker.local.json`, set `chamber_object` to your chamber heater or sensor object, remove the bench-specific `temperature_label` and list the G-code files you want selectable on the touchscreen. Use the exact filenames relative to Moonraker's G-code directory. To find the available objects on the default local Moonraker port, open `http://127.0.0.1:7125/printer/objects/list`.
 
+## Manual heat
+
+Tap **Target** to enter any temperature and hold time without a G-code file. Klipper runs the timer and turns the heater off at the end, so the touchscreen app is not needed to finish a run. To enable it on an oven with a `[heater_generic chamber]` heater:
+
+1. Copy [oven-manual-heat.cfg](klipper/oven-manual-heat.cfg) to the Klipper configuration folder and add `[include oven-manual-heat.cfg]` to `printer.cfg`. Check `variable_max_target` in it against your oven. The touchscreen reads its limits from this file. If `[sdcard_loop]` is already in your configuration, remove the duplicate.
+2. Copy [oven-manual-heat.gcode](klipper/oven-manual-heat.gcode) to the top level of the G-code folder.
+3. Restart Klipper. **Target** becomes a button when the oven is idle and controls are enabled.
+
+The hold starts within 2 °C of the target. The countdown stops while the job is paused or the chamber is more than 10 °C below target. The run ends with an error and the heater off after two hours in total below temperature. It refuses to start while `[gcode_button door]`, if you have one, reads open.
+
+This is software control. An oven still needs a hardware E-stop and an independent over-temperature cutoff.
+
+## Rotate the display
+
+Tap **☰** and turn on **Rotate 180°** for a display mounted upside down. It turns the picture and touch together and applies the choice at every launch. It needs an X11 session with a single display and `sudo apt install x11-xserver-utils xinput`. Boot text is not affected.
+
 ## Start at boot
 
 After `moonraker.local.json` works from the command line, install the desktop autostart entry from the repository directory on the Pi:
@@ -60,4 +76,4 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the GTK screens, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+`oven_ui.py` builds the GTK screens, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` rotates the display, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.

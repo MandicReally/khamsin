@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from http.client import HTTPException
@@ -12,7 +13,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from oven_state import Dashboard, HoldProgress, Profile, Reading
+from oven_state import MANUAL_FILE, Dashboard, HoldProgress, ManualLimits, Profile, Reading, manual_profile
 
 POLL_INTERVAL = 1
 STALE_AFTER = 3
@@ -20,6 +21,8 @@ ACTIVE_JOBS = ("printing", "paused")
 IDLE_JOBS = ("standby", "complete", "cancelled")
 PHASES = {"heating": "Heating", "holding": "Holding", "cooling": "Cooling"}
 STATUS_FIELDS = ["phase", "stage", "stages", "hold_seconds", "hold_started_at"]
+MANUAL_OBJECT = "gcode_macro OVEN_MANUAL_HEAT"
+MANUAL_FIELDS = ["min_target", "max_target", "max_seconds", "target", "seconds"]
 REQUEST_ERRORS = (OSError, ValueError, HTTPException)
 
 
@@ -121,6 +124,7 @@ class MoonrakerClient:
             "print_stats": ["state", "filename", "total_duration"],
             self.settings.chamber_object: ["temperature", "target"],
             self.settings.status_object: STATUS_FIELDS,
+            MANUAL_OBJECT: MANUAL_FIELDS,
         }
         try:
             result = self.request("/printer/objects/query", {"objects": objects})
@@ -135,6 +139,15 @@ class MoonrakerClient:
         return status
 
     def start(self, filename):
+        self.check_idle()
+        self.command("/printer/print/start?" + urlencode({"filename": filename}))
+
+    def heat(self, target, minutes):
+        self.check_idle()
+        script = f"OVEN_MANUAL_HEAT TARGET={int(target)} SECONDS={int(minutes) * 60}"
+        self.command("/printer/gcode/script", {"script": script})
+
+    def check_idle(self):
         status = self.read()
         state = mapping(status.get("print_stats")).get("state")
         chamber = mapping(status.get(self.settings.chamber_object))
@@ -142,15 +155,31 @@ class MoonrakerClient:
         if (state not in IDLE_JOBS
                 or number(chamber.get("temperature")) is None or (target is not None and target > 0)):
             raise Unavailable("Waiting", "Oven state changed before Start. Check the current status.")
-        path = "/printer/print/start?" + urlencode({"filename": filename})
-        self.command(path)
 
     def stop(self):
         self.command("/printer/print/cancel")
 
-    def command(self, path):
-        if self.request(path, method="POST", timeout=4) != "ok":
+    def command(self, path, body=None):
+        try:
+            result = self.request(path, body, method="POST", timeout=4)
+        except HTTPError as error:
+            reason = refusal(error) if error.code == 400 else ""
+            if reason:
+                raise Unavailable("Refused", reason) from error
+            raise
+        if result != "ok":
             raise ValueError("Moonraker did not acknowledge the request.")
+
+
+def refusal(error):
+    """Return Klipper's own words for a refused command, without the macro name around them."""
+    try:
+        message = mapping(mapping(json.load(error)).get("error")).get("message")
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(message, str):
+        return ""
+    return re.sub(r"^Error evaluating '[^']*': (?:[\w.]+: )?", "", message.strip()).strip()
 
 
 def check_klipper_state(state):
@@ -171,6 +200,20 @@ def hold_progress(job, status):
             or type(stage) is not int or type(stages) is not int or not 1 <= stage <= stages):
         return None
     return HoldProgress.at_elapsed(stage, stages, duration, elapsed - start)
+
+
+def manual_limits(status):
+    low, high, seconds = (number(status.get(name)) for name in ("min_target", "max_target", "max_seconds"))
+    if None in (low, high, seconds) or not 0 < low <= high or seconds < 60:
+        return None
+    return ManualLimits(math.ceil(low), math.floor(high), int(seconds // 60))
+
+
+def running_manual_profile(status):
+    target, seconds = number(status.get("target")), number(status.get("seconds"))
+    if not target or not seconds or target < 0 or seconds < 60:
+        return None
+    return manual_profile(round(target), round(seconds / 60))
 
 
 class MoonrakerOven:
@@ -247,7 +290,10 @@ class MoonrakerOven:
         control = mapping(status.get(self.settings.status_object))
         active = state in ACTIVE_JOBS
         idle = state in IDLE_JOBS
+        manual = mapping(status.get(MANUAL_OBJECT))
         known = self.profiles_by_file.get(filename) if isinstance(filename, str) else None
+        if active and filename == MANUAL_FILE:
+            known = running_manual_profile(manual) or known
 
         phase, detail, progress = "Waiting", "", None
         if active:
@@ -281,9 +327,11 @@ class MoonrakerOven:
             return Dashboard(Reading("Sensor missing", self.current.reading.temperature),
                              profile, can_stop=can_stop, stale=self.current.reading.temperature is not None,
                              detail="Check the configured chamber object.")
-        can_start = (self.enable_controls and idle and phase != "Target active" and profile is not None)
+        ready = self.enable_controls and idle and phase != "Target active"
+        can_start = ready and profile is not None
         return Dashboard(Reading(phase, round(temperature), round(target) if target and target > 0 else None,
-                                 progress), profile, can_start, can_stop, detail=detail)
+                                 progress), profile, can_start, can_stop, detail=detail,
+                         manual=manual_limits(manual) if ready else None)
 
     def choose(self, profile):
         if self.dashboard().can_start and profile in self.profiles:
@@ -291,8 +339,19 @@ class MoonrakerOven:
             self.current = replace(self.current, profile=profile)
 
     def start(self):
-        if self.dashboard().can_start:
+        if not self.dashboard().can_start:
+            return
+        if self.selected.filename == MANUAL_FILE and self.selected.holds:
+            hold = self.selected.holds[0]
+            self.send("Start", self.client.heat, hold.target, hold.minutes)
+        else:
             self.send("Start", self.client.start, self.selected.filename)
+
+    def heat(self, target, minutes):
+        if self.dashboard().manual:
+            self.selected = manual_profile(target, minutes)
+            self.current = replace(self.current, profile=self.selected)
+            self.send("Start", self.client.heat, target, minutes)
 
     def stop(self):
         if self.dashboard().can_stop:
@@ -300,6 +359,6 @@ class MoonrakerOven:
 
     def send(self, name, command, *args):
         self.poll = None  # Discard any snapshot that precedes the command.
-        self.current = replace(self.current, can_start=False, can_stop=False)
+        self.current = replace(self.current, can_start=False, can_stop=False, manual=None)
         self.command_error = ""
         self.pending_command = (name, self.worker.submit(command, *args))

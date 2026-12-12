@@ -2,6 +2,7 @@
 """Full-screen GTK prototype for an oven touchscreen."""
 
 import argparse
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -12,8 +13,10 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
+import display
+from manual_entry import PRESETS, ManualEntry
 from moonraker import MoonrakerOven, Settings
-from oven_state import clock_time
+from oven_state import clock_time, duration
 from readout import HoldBar, SegmentReadout
 from segments import bar_weights
 from simulation import SCENES, OvenSimulation
@@ -44,13 +47,6 @@ def button(text, callback, style=None):
     return widget
 
 
-def duration(minutes):
-    hours, minutes = divmod(minutes, 60)
-    if not hours:
-        return f"{minutes}m"
-    return f"{hours}h {minutes:02d}m" if minutes else f"{hours}h"
-
-
 def countdown(seconds):
     if seconds >= 3600:
         return duration((seconds + 59) // 60)
@@ -63,8 +59,10 @@ def profile_summary(profile):
         return profile.kind
     targets = " / ".join(str(hold.target) for hold in profile.holds)
     if len(profile.holds) > 1:
-        return f"{profile.kind} · {targets} °C · {len(profile.holds)} holds"
-    return f"{profile.kind} · {targets} °C · {duration(profile.holds[0].minutes)} hold"
+        parts = profile.kind, f"{targets} °C", f"{len(profile.holds)} holds"
+    else:
+        parts = profile.kind, f"{targets} °C", f"{duration(profile.holds[0].minutes)} hold"
+    return " · ".join(part for part in parts if part)
 
 
 class OvenWindow(Gtk.ApplicationWindow):
@@ -82,10 +80,13 @@ class OvenWindow(Gtk.ApplicationWindow):
 
         self.root = box(vertical=True, style="screen")
         self.set_child(self.root)
-        self.root.append(self.make_header())
+        self.header = self.make_header()
+        self.root.append(self.header)
         self.pages = Gtk.Stack(hhomogeneous=False, vhomogeneous=False, vexpand=True)
         self.pages.add_named(self.make_dashboard(), "dashboard")
         self.pages.add_named(self.make_picker(), "profiles")
+        self.pages.add_named(self.make_manual_heat(), "heat")
+        self.pages.add_named(self.make_settings(), "settings")
         self.root.append(self.pages)
         self.set_layout(*options.size)
 
@@ -113,6 +114,9 @@ class OvenWindow(Gtk.ApplicationWindow):
             header.append(self.make_simulation_menu())
         self.clock = label(style="clock")
         header.append(self.clock)
+        menu = button("☰", self.show_settings, "menu")
+        menu.set_tooltip_text("Settings")
+        header.append(menu)
         return header
 
     def make_simulation_menu(self):
@@ -182,12 +186,17 @@ class OvenWindow(Gtk.ApplicationWindow):
         spacer = box()
         spacer.set_vexpand(True)
         side.append(spacer)
-        target = label("Target", "caption")
-        target.set_halign(Gtk.Align.END)
-        side.append(target)
+        content = box(vertical=True)
+        content.set_valign(Gtk.Align.CENTER)
+        self.target_caption = label("Target", "caption")
+        self.target_caption.set_halign(Gtk.Align.END)
+        content.append(self.target_caption)
         self.target = label(style="target")
         self.target.set_halign(Gtk.Align.END)
-        side.append(self.target)
+        content.append(self.target)
+        self.target_button = button("", self.show_manual_heat, "target-button")
+        self.target_button.set_child(content)
+        side.append(self.target_button)
         self.chamber.append(side)
         return self.chamber
 
@@ -256,27 +265,165 @@ class OvenWindow(Gtk.ApplicationWindow):
         scroll.set_child(choices)
         panel.append(scroll)
         picker.append(panel)
-        back = button("Back", lambda _: self.pages.set_visible_child_name("dashboard"), "action")
+        back = button("Back", lambda _: self.show_page("dashboard"), "action")
         picker.append(back)
         return picker
+
+    def make_title(self, text):
+        heading = box(spacing=14, style="title-row")
+        heading.append(button("‹ Back", lambda _: self.show_page("dashboard"), "back"))
+        heading.append(label(text, "picker-title"))
+        return heading
+
+    def make_manual_heat(self):
+        page = box(vertical=True, style="page")
+        page.append(self.make_title("Manual heat"))
+        body = box(spacing=10)
+        body.set_vexpand(True)
+        fields = box(vertical=True, spacing=8)
+        fields.set_hexpand(True)
+        self.entry = None
+        self.entry_fields = {}
+        for field, title in (("temperature", "Temperature"), ("hold", "Hold after reaching temperature")):
+            content = box(vertical=True)
+            content.set_valign(Gtk.Align.CENTER)
+            content.append(label(title, "caption"))
+            value = label(style="entry-value")
+            content.append(value)
+            choice = button("", lambda _, field=field: self.edit_entry(lambda: self.entry.select(field)), "entry")
+            choice.set_child(content)
+            choice.set_vexpand(True)
+            fields.append(choice)
+            self.entry_fields[field] = choice, value
+        presets = box(spacing=8)
+        presets.set_homogeneous(True)
+        self.presets = []
+        for minutes in PRESETS:
+            preset = button(duration(minutes),
+                            lambda _, minutes=minutes: self.edit_entry(lambda: self.entry.preset(minutes)), "preset")
+            presets.append(preset)
+            self.presets.append((minutes, preset))
+        fields.append(presets)
+        body.append(fields)
+
+        keypad = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True, row_homogeneous=True)
+        keypad.add_css_class("keypad")
+        keypad.set_hexpand(True)
+        keys = [(digit, digit) for digit in "123456789"] + [("Clear", "clear"), ("0", "0"), ("Delete", "back")]
+        for index, (text, key) in enumerate(keys):
+            widget = button(text, lambda _, key=key: self.edit_entry(lambda: self.entry.press(key)), "key")
+            if not key.isdigit():
+                widget.add_css_class("key-word")
+            widget.set_vexpand(True)
+            keypad.attach(widget, index % 3, index // 3, 1, 1)
+        body.append(keypad)
+        page.append(body)
+        self.heat_action = button("", self.start_manual_heat, "start")
+        self.heat_action.add_css_class("action")
+        page.append(self.heat_action)
+        return page
+
+    def make_settings(self):
+        page = box(vertical=True, style="page")
+        page.append(self.make_title("Settings"))
+        row = box(spacing=16, style="card")
+        names = box(vertical=True, spacing=2)
+        names.set_hexpand(True)
+        names.append(label("Rotate 180°", "setting"))
+        self.rotation_note = label(style="summary")
+        names.append(self.rotation_note)
+        row.append(names)
+        self.rotation = Gtk.Switch()
+        self.rotation.set_valign(Gtk.Align.CENTER)
+        self.rotation.connect("notify::active", self.on_rotate)
+        self.setting_rotation = False
+        row.append(self.rotation)
+        page.append(row)
+        return page
+
+    def show_page(self, name):
+        self.pages.set_visible_child_name(name)
+        self.header.set_visible(name in {"dashboard", "profiles"})
+
+    def show_manual_heat(self, _):
+        limits = self.oven.dashboard().manual
+        if limits:
+            self.entry = ManualEntry(limits)
+            self.show_entry()
+            self.show_page("heat")
+
+    def edit_entry(self, change):
+        change()
+        self.show_entry()
+
+    def show_entry(self):
+        texts = {"temperature": self.entry.temperature_text(), "hold": self.entry.hold_text()}
+        for field, (choice, value) in self.entry_fields.items():
+            value.set_label(texts[field])
+            self.mark_selected(choice, self.entry.field == field)
+        for minutes, preset in self.presets:
+            self.mark_selected(preset, self.entry.minutes == minutes)
+        self.heat_action.set_label(self.entry.action_text())
+        self.heat_action.set_sensitive(not self.entry.problem())
+
+    def start_manual_heat(self, _):
+        if not self.entry.problem():
+            self.oven.heat(self.entry.target, self.entry.minutes)
+            self.show_page("dashboard")
+            self.refresh()
+
+    def show_settings(self, _):
+        try:
+            self.set_rotation(display.is_rotated())
+            self.rotation.set_sensitive(True)
+            self.rotation_note.set_label("Turns the picture and touch together")
+        except display.DisplayError as error:
+            self.rotation.set_sensitive(False)
+            self.rotation_note.set_label(str(error))
+        self.show_page("settings")
+
+    def set_rotation(self, active):
+        self.setting_rotation = True
+        self.rotation.set_active(active)
+        self.setting_rotation = False
+
+    def on_rotate(self, switch, _):
+        if self.setting_rotation:
+            return
+        wanted = switch.get_active()
+        try:
+            display.rotate(wanted)
+        except display.DisplayError as error:
+            self.set_rotation(not wanted)
+            self.rotation_note.set_label(str(error))
+            return
+        try:
+            display.save_rotation(wanted)
+            self.rotation_note.set_label("Turns the picture and touch together")
+        except OSError:
+            self.rotation_note.set_label("Rotated, but the choice could not be saved")
+
+    @staticmethod
+    def mark_selected(widget, selected):
+        if selected:
+            widget.add_css_class("selected")
+        else:
+            widget.remove_css_class("selected")
 
     def show_profiles(self, _):
         selected = self.oven.dashboard().profile
         for profile, choice in self.choices:
-            if profile == selected:
-                choice.add_css_class("selected")
-            else:
-                choice.remove_css_class("selected")
-        self.pages.set_visible_child_name("profiles")
+            self.mark_selected(choice, profile == selected)
+        self.show_page("profiles")
 
     def select_profile(self, profile):
         self.oven.choose(profile)
-        self.pages.set_visible_child_name("dashboard")
+        self.show_page("dashboard")
         self.refresh()
 
     def set_scene(self, scene, menu):
         menu.popdown()
-        self.pages.set_visible_child_name("dashboard")
+        self.show_page("dashboard")
         if scene == "reconnect":
             self.oven.reconnect()
         else:
@@ -290,8 +437,8 @@ class OvenWindow(Gtk.ApplicationWindow):
     def on_key(self, _controller, key, _keycode, _state):
         if key != Gdk.KEY_Escape:
             return False
-        if self.pages.get_visible_child_name() == "profiles":
-            self.pages.set_visible_child_name("dashboard")
+        if self.pages.get_visible_child_name() != "dashboard":
+            self.show_page("dashboard")
         elif self.is_fullscreen():
             self.unfullscreen()
         else:
@@ -370,8 +517,11 @@ class OvenWindow(Gtk.ApplicationWindow):
         self.pick.set_sensitive(state.can_start)
         self.start.set_sensitive(state.can_start)
         self.stop.set_sensitive(state.can_stop)
-        if not state.can_start and self.pages.get_visible_child_name() == "profiles":
-            self.pages.set_visible_child_name("dashboard")
+        self.target_button.set_sensitive(state.manual is not None)
+        self.target_caption.set_label("Target ›" if state.manual else "Target")
+        page = self.pages.get_visible_child_name()
+        if (page == "profiles" and not state.can_start) or (page == "heat" and not state.manual):
+            self.show_page("dashboard")
         if not self.live:
             self.reconnect.set_visible(state.stale)
         return GLib.SOURCE_CONTINUE
@@ -439,6 +589,12 @@ class OvenApp(Gtk.Application):
             Gtk.StyleContext.add_provider_for_display(
                 Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
+            rotation = display.load_rotation()
+            if rotation is not None:
+                try:
+                    display.rotate(rotation)
+                except display.DisplayError as error:
+                    print(f"Display rotation was not applied: {error}", file=sys.stderr)
             window = OvenWindow(self, self.options)
         window.present()
 

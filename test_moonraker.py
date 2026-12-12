@@ -8,10 +8,13 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from moonraker import MoonrakerOven, Settings
+from oven_state import MANUAL_FILE
 
 CHAMBER = "temperature_sensor oven_ui_host"
 STATUS = "gcode_macro OVEN_STATUS"
 FILENAME = "oven-ui-bench.gcode"
+MANUAL = "gcode_macro OVEN_MANUAL_HEAT"
+LIMITS = {"min_target": 30, "max_target": 230, "max_seconds": 86400}
 
 
 class FakeMoonraker(BaseHTTPRequestHandler):
@@ -42,8 +45,24 @@ class FakeMoonraker(BaseHTTPRequestHandler):
             self.server.commands.append(("stop",))
             self.server.idle(state="cancelled")
             self.reply("ok")
+        elif path.path == "/printer/gcode/script":
+            script = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["script"]
+            self.server.commands.append(("script", script))
+            if self.server.refusal:
+                self.reply_error(self.server.refusal)
+                return
+            self.server.active("heating", duration=1, filename=MANUAL_FILE)
+            self.server.status[MANUAL] = {**LIMITS, "target": 110, "seconds": 5400}
+            self.reply("ok")
         else:
             self.send_error(404)
+
+    def reply_error(self, message):
+        payload = json.dumps({"error": {"code": 400, "message": message}}).encode()
+        self.send_response(400)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
     def reply(self, result):
         payload = json.dumps({"result": result}).encode()
@@ -62,6 +81,7 @@ class TestServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), FakeMoonraker)
         self.klipper = "ready"
         self.unavailable = False
+        self.refusal = ""
         self.commands = []
         self.queries = []
         self.idle()
@@ -173,6 +193,41 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         self.assertTrue(missing.stale)
         self.server.status[CHAMBER] = {"temperature": 72, "target": 80}
         self.assertFalse(self.wait_for(oven, "Target active").can_start)
+
+    def test_manual_heat_starts_and_recovers_its_settings(self):
+        self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}
+        oven = self.backend(controls=True)
+        limits = self.wait_for(oven, "Idle").manual
+        self.assertEqual((limits.max_target, limits.max_minutes), (230, 1440))
+        oven.heat(110, 90)
+        running = self.wait_for(oven, "Heating")
+        self.assertIsNone(running.manual)
+        self.assertEqual(self.server.commands, [("script", "OVEN_MANUAL_HEAT TARGET=110 SECONDS=5400")])
+        for client in (oven, self.backend()):
+            hold = self.wait_for(client, "Heating").profile.holds[0]
+            self.assertEqual((hold.target, hold.minutes), (110, 90))
+
+    def test_manual_heat_shows_why_klipper_refused(self):
+        self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}
+        self.server.refusal = ("Error evaluating 'gcode_macro OVEN_MANUAL_HEAT:gcode': "
+                               "gcode.CommandError: Close the oven door before heating\n")
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Idle")
+        oven.heat(110, 90)
+        deadline = time.monotonic() + 3
+        while oven.dashboard().detail != "Close the oven door before heating":
+            self.assertLess(time.monotonic(), deadline, oven.dashboard().detail)
+            time.sleep(0.01)
+
+    def test_manual_heat_needs_the_macro_and_controls(self):
+        oven = self.backend(controls=True)
+        self.assertIsNone(self.wait_for(oven, "Idle").manual)
+        oven.heat(110, 90)
+        self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}
+        read_only = self.backend()
+        self.assertIsNone(self.wait_for(read_only, "Idle").manual)
+        read_only.heat(110, 90)
+        self.assertFalse(self.server.commands)
 
     def test_missing_hold_status_never_invents_a_timer(self):
         self.server.active(duration=1)
