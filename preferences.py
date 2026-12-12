@@ -38,7 +38,7 @@ def valid(name, value):
 
 def path():
     base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "filament-oven-ui" / "settings.json"
+    return Path(base) / "khamsin" / "settings.json"
 
 
 def load():

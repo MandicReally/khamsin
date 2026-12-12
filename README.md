@@ -1,6 +1,6 @@
-# Filament oven touchscreen
+# Khamsin
 
-Python/GTK 4 touchscreen for a Klipper-controlled filament drying and annealing oven. It can run a local simulator or connect to Moonraker.
+Khamsin is a Python/GTK 4 touchscreen for a Klipper-controlled filament drying and annealing oven. It can run a local simulator or connect to Moonraker.
 
 ![Simulated drying hold at 800 × 480](preview.png)
 
@@ -34,8 +34,14 @@ Omit `--enable-controls` for read-only monitoring. For your oven, copy the examp
 
 Tap **Target** to enter any temperature and hold time without a G-code file. Klipper runs the timer and turns the heater off at the end, so the touchscreen app is not needed to finish a run. To enable it on an oven with a `[heater_generic chamber]` heater:
 
-1. Copy [oven-manual-heat.cfg](klipper/oven-manual-heat.cfg) to the Klipper configuration folder and add `[include oven-manual-heat.cfg]` to `printer.cfg`. Check `variable_max_target` in it against your oven. The touchscreen reads its limits from this file. If `[sdcard_loop]` is already in your configuration, remove the duplicate.
-2. Copy [oven-manual-heat.gcode](klipper/oven-manual-heat.gcode) to the top level of the G-code folder.
+1. From the repository directory, link the two files it needs. Links keep them current when you update Khamsin. If you copied them earlier, delete the copies first.
+
+   ```sh
+   ln -s "$PWD/klipper/oven-manual-heat.cfg" ~/printer_data/config/
+   ln -s "$PWD/klipper/oven-manual-heat.gcode" ~/printer_data/gcodes/
+   ```
+
+2. Add `[include oven-manual-heat.cfg]` to `printer.cfg`. Check that the 230 °C limit suits your oven, and [change it](#raising-the-temperature-limit) if not.
 3. Restart Klipper. **Target** becomes a button when the oven is idle and controls are enabled.
 
 The hold starts within 2 °C of the target. The countdown stops while the job is paused or the chamber is more than 10 °C below target. The run ends with an error and the heater off after two hours in total below temperature. It refuses to start while `[gcode_button door]`, if you have one, reads open.
@@ -47,7 +53,14 @@ If opening the door pauses the job in your configuration, **Start** becomes **Re
 Manual heat stops at 230 °C by default. Two settings control how hot the oven may go, and both need a Klipper restart:
 
 1. `max_temp` under `[heater_generic chamber]` in `printer.cfg`. Klipper shuts down if the chamber reads above it.
-2. `variable_max_target` in `oven-manual-heat.cfg`. This is the highest target the touchscreen accepts.
+2. `variable_max_target`, the highest target the touchscreen accepts. Set it in `printer.cfg`, below the include. Editing `oven-manual-heat.cfg` itself blocks updates.
+
+   ```ini
+   [include oven-manual-heat.cfg]
+
+   [gcode_macro OVEN_MANUAL_HEAT]
+   variable_max_target: 230
+   ```
 
 Keep `max_temp` comfortably above `variable_max_target`, because the chamber overshoots its target. The oven this was built for uses 250 and 230. With the two set too close together, a normal overshoot can shut Klipper down during a run, so manual heat refuses targets within 10 °C of `max_temp`.
 
@@ -70,7 +83,7 @@ Tap **☰** on the home screen.
 | System | IP address and versions | |
 | Power | Restart the app or Klipper, reboot or shut down the Pi. Refused during a run or while a heater target is set. | `--enable-controls` |
 
-Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/filament-oven-ui/settings.json`. Klipper always works in °C.
+Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/khamsin/settings.json`. Klipper always works in °C.
 
 While the app joins a network, the password is briefly visible to other users logged in to the Pi, because it is passed to the `nmcli` command. NetworkManager then stores it as usual.
 
@@ -87,6 +100,18 @@ sh deploy/install-service.sh
 It installs the packages it needs and starts the touchscreen at boot with controls enabled. It also lets your user change Wi-Fi and brightness, and lets X start from a service. Use `--read-only` for monitoring, `--simulator` to try it without an oven, `--replace-klipperscreen` if KlipperScreen's service is also enabled, or `--remove` to undo it.
 
 On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead. In that case, turn off **Screen Blanking** in `sudo raspi-config` under **Display Options**.
+
+## Updates
+
+After starting Khamsin at boot, add it to Mainsail's update manager:
+
+```sh
+sh deploy/install-updates.sh
+```
+
+This needs a copy cloned from GitHub over https, on the `main` branch. It adds Khamsin to `moonraker.conf`, lets Moonraker restart its service, and restarts Moonraker. Mainsail then offers each released version. Moonraker refuses to update during a run. Restart Klipper after an update to load any macro changes.
+
+To publish a version, merge it to `main` and push a tag such as `v0.2.0`. Commits without a tag are not offered.
 
 ## Klipper status contract
 
@@ -108,6 +133,8 @@ Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `
 
 `oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the color themes and font, `fonts/` holds the bundled font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
 
-## Font license
+## License
+
+Khamsin is free software under the [GNU General Public License v3.0](LICENSE). It comes with no warranty.
 
 The interface uses [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull, bundled under the [SIL Open Font License 1.1](fonts/OFL.txt). It loads from the `fonts` folder, so it does not need to be installed.

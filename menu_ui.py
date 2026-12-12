@@ -32,7 +32,7 @@ TILES = (
     ("Power", "Restart or shut down", "power"),
 )
 POWER = {
-    "app": ("Restart Sirocco", "The screen goes dark for a moment. A run in progress keeps going."),
+    "app": ("Restart Khamsin", "The screen goes dark for a moment. A run in progress keeps going."),
     "klipper": ("Restart Klipper", "The oven is offline for a few seconds."),
     "reboot": ("Reboot the Pi", "The oven is offline for about a minute."),
     "shutdown": ("Shut down the Pi", "Cut and restore power to start it again."),
@@ -42,7 +42,7 @@ HOT = 50
 
 def app_version():
     try:
-        done = subprocess.run(["git", "log", "-1", "--format=%h, %cs"], cwd=Path(__file__).parent,
+        done = subprocess.run(["git", "describe", "--tags", "--always"], cwd=Path(__file__).parent,
                               capture_output=True, text=True, timeout=5, check=True)
     except (OSError, subprocess.SubprocessError):
         return "Unknown"
@@ -488,7 +488,7 @@ class MenuPages:
 
     def read_system(self):
         rows = [("IP address", or_unknown(network.address, "Unknown", network.NetworkError) or "Not connected"),
-                ("Sirocco", app_version())]
+                ("Khamsin", app_version())]
         return rows + self.oven.versions()
 
     def show_system(self, rows, problem):
@@ -515,7 +515,7 @@ class MenuPages:
         for action, choice in self.power_buttons.items():
             choice.set_sensitive(allowed or action == "app")
         if not allowed and not message:
-            message = "Controls are turned off" if self.live else "Only Sirocco can be restarted in the simulator"
+            message = "Controls are turned off" if self.live else "Only Khamsin can be restarted in the simulator"
         self.set_note(self.power_note, message)
         self.show_page("power")
 

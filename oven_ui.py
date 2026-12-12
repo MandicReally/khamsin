@@ -628,7 +628,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
 
 class OvenApp(Gtk.Application):
     def __init__(self, options):
-        app_id = "com.mandicreally.FilamentOven"
+        app_id = "com.mandicreally.Khamsin"
         if options.moonraker is not None:
             app_id += ".Control" if options.enable_controls else ".Monitor"
         super().__init__(application_id=app_id)

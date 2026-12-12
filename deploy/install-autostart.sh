@@ -7,7 +7,7 @@
 set -eu
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
-entry="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/filament-oven-ui.desktop"
+entry="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/khamsin.desktop"
 controls="--enable-controls"
 
 case "${1:-}" in
@@ -40,7 +40,7 @@ mkdir -p "$(dirname "$entry")"
 cat > "$entry" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Filament oven touchscreen
+Name=Khamsin
 Exec=/usr/bin/python3 $repo/oven_ui.py --moonraker $repo/moonraker.local.json $controls --hide-cursor
 Path=$repo
 X-GNOME-Autostart-enabled=true

@@ -28,7 +28,7 @@ for option in "$@"; do
     esac
 done
 
-name=filament-oven-ui
+name=khamsin
 unit=/etc/systemd/system/$name.service
 polkit=/etc/polkit-1/rules.d/50-$name.rules
 udev=/etc/udev/rules.d/90-$name-backlight.rules
@@ -74,8 +74,9 @@ for other in $(systemctl list-unit-files --no-legend 2>/dev/null | awk 'tolower(
     fi
 done
 
-sudo apt-get install -y python3-gi python3-gi-cairo gir1.2-gtk-4.0 fonts-dejavu-core \
-    xinit xinput x11-xserver-utils xserver-xorg-legacy xserver-xorg-input-libinput kbd
+packages=$(python3 -c 'import json, sys; print(*json.load(open(sys.argv[1]))["debian"])' "$app/deploy/system-dependencies.json")
+# Unquoted on purpose: one argument per package.
+sudo apt-get install -y $packages
 
 # Let X start from a service instead of a login on the screen.
 if [ -f /etc/X11/Xwrapper.config ] && [ ! -f /etc/X11/Xwrapper.config.before-$name ]; then
@@ -109,7 +110,7 @@ sudo udevadm trigger --subsystem-match=backlight --action=add
 
 sudo tee "$unit" >/dev/null <<UNIT
 [Unit]
-Description=Filament oven touchscreen
+Description=Khamsin filament oven touchscreen
 After=systemd-user-sessions.service plymouth-quit-wait.service dbus.socket systemd-logind.service moonraker.service
 Wants=dbus.socket systemd-logind.service
 ConditionPathExists=/dev/tty0
