@@ -1,5 +1,5 @@
 #!/bin/sh
-# List Khamsin in Moonraker's update manager, so Mainsail can update it.
+# List Khamsin in Moonraker's update manager, so Mainsail and Fluidd can update it.
 #
 #   sh deploy/install-updates.sh [--data FOLDER]   FOLDER is Moonraker's data folder, normally ~/printer_data
 set -eu
@@ -29,6 +29,10 @@ esac
 [ "$(git -C "$app" symbolic-ref --short HEAD 2>/dev/null)" = main ] || fail "Switch to the main branch first: git switch main"
 git -C "$app" describe --tags --match 'v[0-9]*' >/dev/null 2>&1 || fail "This copy has no released version yet."
 
+# On a desktop, Khamsin starts with the session and has no service to restart.
+managed=$name
+[ -f "/etc/systemd/system/$name.service" ] || managed=
+
 end_with_newline() { [ -z "$(tail -c 1 "$1")" ] || echo >> "$1"; }
 
 if grep -q "^\[update_manager $name\]" "$config"; then
@@ -43,17 +47,17 @@ channel: stable
 path: $app
 origin: $origin
 primary_branch: main
-managed_services: $name
 system_dependencies: deploy/system-dependencies.json
 SECTION
+    if [ -n "$managed" ]; then echo "managed_services: $managed"; else echo "is_system_service: False"; fi >> "$config"
     echo "Added $name to moonraker.conf."
 fi
 
 # Moonraker may only restart services named in this file.
-if ! grep -qx "$name" "$services"; then
+if [ -n "$managed" ] && ! grep -qx "$name" "$services"; then
     end_with_newline "$services"
     echo "$name" >> "$services"
 fi
 
 sudo systemctl restart moonraker
-echo "Done. Khamsin appears in Mainsail under Machine, in the update manager."
+echo "Done. Khamsin appears in the update list in Mainsail and Fluidd."

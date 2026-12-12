@@ -4,7 +4,32 @@ Khamsin is a Python/GTK 4 touchscreen for a Klipper-controlled filament drying a
 
 ![Simulated drying hold at 800 × 480](preview.png)
 
-## Run on Raspberry Pi OS
+## Install
+
+You need a Raspberry Pi that already runs Klipper, Moonraker and your oven's `[heater_generic]` heater, with a touchscreen connected. Over SSH, copy and paste:
+
+```sh
+cd ~ && git clone https://github.com/MandicReally/khamsin.git
+```
+
+```sh
+./khamsin/install.sh
+```
+
+It finds your oven's heater, asks for your temperature limit, and then:
+
+- installs everything Khamsin needs. The font is included.
+- sets up [manual heat](#manual-heat). It adds one line to `printer.cfg`, saves a backup first, and puts the original back if Klipper cannot start.
+- starts Khamsin at boot. If KlipperScreen is enabled, it asks before turning it off.
+- adds Khamsin to the update list in Mainsail and Fluidd.
+
+You can run it again at any time. Your settings are kept. To stop Khamsin from starting at boot, run `./khamsin/install.sh --remove`.
+
+To start your own G-code recipes from the touchscreen, list them in `moonraker.local.json`, in the format shown in [the example](bench/moonraker.example.json).
+
+The sections below cover doing each part by hand.
+
+## Try the simulator
 
 From a Raspberry Pi OS desktop session, install GTK and the Python bindings, then run the app from the repository directory. The app opens fullscreen on the current display. [PyGObject setup guide](https://pygobject.gnome.org/getting_started.html)
 
@@ -18,7 +43,7 @@ With no arguments, the app uses the simulator. Choose a profile and tap **Start*
 
 ## Test through Moonraker with the heater output disabled
 
-1. Clone or update this repository on the Pi. In the Klipper configuration folder, add [oven-ui-status.cfg](bench/oven-ui-status.cfg) and include it from `printer.cfg` with `[include oven-ui-status.cfg]`. The fixture adds a Pi temperature sensor and status macros. If you already have an `OVEN_STATUS` macro, use the [status contract](#klipper-status-contract) to adapt the fixture. The test uses an existing, working Klipper setup with `[virtual_sdcard]` and `[pause_resume]`.
+1. Clone or update this repository on the Pi. In the Klipper configuration folder, add [oven-ui-status.cfg](bench/oven-ui-status.cfg) and [oven-status.cfg](klipper/oven-status.cfg), and include both from `printer.cfg`. They add a Pi temperature sensor and status macros. If you already have an `OVEN_STATUS` macro, use the [status contract](#klipper-status-contract) to adapt the fixture. The test uses an existing, working Klipper setup with `[virtual_sdcard]` and `[pause_resume]`.
 2. Save and restart Klipper. Upload [oven-ui-bench.gcode](bench/oven-ui-bench.gcode) to the top level of Mainsail's G-code files. This job publishes phases and uses short waits. It issues zero heater or movement commands. Keep the heater output disabled for commissioning and check that the oven's `CANCEL_PRINT` clears heater targets and handles fan cooldown.
 3. From the repository directory on the Pi, use the bench settings and open the touchscreen. The fixture labels the sensor **Pi temperature**. If your Moonraker instance requires authentication, set `MOONRAKER_API_KEY` in your local environment before launching. [Moonraker authentication](https://moonraker.readthedocs.io/en/latest/external_api/authorization/)
 
@@ -32,17 +57,7 @@ Omit `--enable-controls` for read-only monitoring. For your oven, copy the examp
 
 ## Manual heat
 
-Tap **Target** to enter any temperature and hold time without a G-code file. Klipper runs the timer and turns the heater off at the end, so the touchscreen app is not needed to finish a run. To enable it on an oven with a `[heater_generic chamber]` heater:
-
-1. From the repository directory, link the two files it needs. Links keep them current when you update Khamsin. If you copied them earlier, delete the copies first.
-
-   ```sh
-   ln -s "$PWD/klipper/oven-manual-heat.cfg" ~/printer_data/config/
-   ln -s "$PWD/klipper/oven-manual-heat.gcode" ~/printer_data/gcodes/
-   ```
-
-2. Add `[include oven-manual-heat.cfg]` to `printer.cfg`. Check that the 230 °C limit suits your oven, and [change it](#raising-the-temperature-limit) if not.
-3. Restart Klipper. **Target** becomes a button when the oven is idle and controls are enabled.
+Tap **Target** to enter any temperature and hold time without a G-code file. Klipper runs the timer and turns the heater off at the end, so the touchscreen app is not needed to finish a run. The installer sets this up. Its settings are in `khamsin.cfg`, next to `printer.cfg`, and the macros are linked from this repository so that updates reach them. It needs `[virtual_sdcard]` and `[pause_resume]`.
 
 The hold starts within 2 °C of the target. The countdown stops while the job is paused or the chamber is more than 10 °C below target. The run ends with an error and the heater off after two hours in total below temperature. It refuses to start while `[gcode_button door]`, if you have one, reads open.
 
@@ -53,14 +68,7 @@ If opening the door pauses the job in your configuration, **Start** becomes **Re
 Manual heat stops at 230 °C by default. Two settings control how hot the oven may go, and both need a Klipper restart:
 
 1. `max_temp` under `[heater_generic chamber]` in `printer.cfg`. Klipper shuts down if the chamber reads above it.
-2. `variable_max_target`, the highest target the touchscreen accepts. Set it in `printer.cfg`, below the include. Editing `oven-manual-heat.cfg` itself blocks updates.
-
-   ```ini
-   [include oven-manual-heat.cfg]
-
-   [gcode_macro OVEN_MANUAL_HEAT]
-   variable_max_target: 230
-   ```
+2. `variable_max_target` in `khamsin.cfg`. This is the highest target the touchscreen accepts. Do not edit the files in the `khamsin` folder, because that blocks updates.
 
 Keep `max_temp` comfortably above `variable_max_target`, because the chamber overshoots its target. The oven this was built for uses 250 and 230. With the two set too close together, a normal overshoot can shut Klipper down during a run, so manual heat refuses targets within 10 °C of `max_temp`.
 
@@ -103,13 +111,13 @@ On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead.
 
 ## Updates
 
-After starting Khamsin at boot, add it to Mainsail's update manager:
+The installer adds Khamsin to the update list in Mainsail and Fluidd. To do only that step:
 
 ```sh
 sh deploy/install-updates.sh
 ```
 
-This needs a copy cloned from GitHub over https, on the `main` branch. It adds Khamsin to `moonraker.conf`, lets Moonraker restart its service, and restarts Moonraker. Mainsail then offers each released version. Moonraker refuses to update during a run. Restart Klipper after an update to load any macro changes.
+This needs a copy cloned from GitHub over https, on the `main` branch. It adds Khamsin to `moonraker.conf`, lets Moonraker restart its service, and restarts Moonraker. Mainsail and Fluidd then offer each released version. Moonraker refuses to update during a run. Restart Klipper after an update to load any macro changes.
 
 To publish a version, merge it to `main` and push a tag such as `v0.2.0`. Commits without a tag are not offered.
 
