@@ -40,7 +40,21 @@ def button(text, callback, style=None):
     if style:
         widget.add_css_class(style)
     widget.connect("clicked", callback)
+    widget.connect("unmap", lambda _: GLib.idle_add(forget_touches, widget))
     return widget
+
+
+def forget_touches(widget):
+    """Let go of a button that was hidden under a finger.
+
+    GTK sends the end of that touch elsewhere. The button would count the next
+    touch as a second finger and never respond again.
+    """
+    if not widget.get_mapped():
+        controllers = widget.observe_controllers()
+        for index in range(controllers.get_n_items()):
+            controllers.get_item(index).reset()
+    return GLib.SOURCE_REMOVE
 
 
 def on_hold(widget, callback):
