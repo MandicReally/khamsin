@@ -25,7 +25,7 @@ KEYBOARDS = {
 }
 TILES = (
     ("Wi-Fi", "Join a network", "wifi"),
-    ("Display", "Rotation, brightness, colors, units", "display"),
+    ("Display", "Brightness, rotation, colors", "display"),
     ("Oven status", "Door, fans and sensors", "status"),
     ("Alerts", "Run finished, chamber cooled", "alerts"),
     ("System", "Address and versions", "system"),

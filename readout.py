@@ -62,7 +62,7 @@ class SegmentReadout(Gtk.DrawingArea):
         """Draw the reading in the interface font, right-aligned so the last digit stays put."""
         text = "—" if self.value is None else str(in_unit(self.value, self.unit))
         unit = f"°{self.unit}"
-        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(100)
         widest, digit = cr.text_extents("000").x_advance, cr.text_extents("0")
         unit_width = cr.text_extents("°C").x_advance * 0.3
@@ -85,7 +85,7 @@ class SegmentReadout(Gtk.DrawingArea):
             self.draw_text(cr, width, height, lit)
             return
         unit = f"°{self.unit}"
-        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(100)
         # The wider unit sets the size, so switching units never resizes the digits.
         unit_per_height = cr.text_extents("°C").x_advance / 100 * seg.UNIT_SIZE

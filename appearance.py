@@ -1,10 +1,18 @@
 """Color themes for the readout and the controls around it."""
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 from segments import AMBER, Theme
 
-FONT = "DejaVu Sans"
+FONT = "VT323"
+
+
+def use_bundled_fonts():
+    """Let this app see the fonts folder without installing it. Call this before loading GTK."""
+    if os.name == "posix":
+        os.environ.setdefault("FONTCONFIG_FILE", str(Path(__file__).resolve().parent / "fonts" / "fonts.conf"))
 
 
 @dataclass(frozen=True)

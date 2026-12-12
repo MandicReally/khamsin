@@ -23,7 +23,7 @@ THICK = 0.143
 JOINT = 0.018
 PAD = 0.06
 UNIT_SPACE = 0.06
-UNIT_SIZE = 0.26
+UNIT_SIZE = 0.33
 
 
 @dataclass(frozen=True)

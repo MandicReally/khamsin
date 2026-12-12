@@ -8,6 +8,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
 
+from appearance import THEMES, use_bundled_fonts
+
+use_bundled_fonts()
+
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -18,7 +22,6 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 import display
 import preferences
 from alerts import QUIET, Alerts
-from appearance import THEMES
 from manual_entry import PRESETS, ManualEntry
 from moonraker import MoonrakerOven, Settings
 from menu_ui import MenuPages
@@ -587,7 +590,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             remaining = f"{countdown(hold.seconds_left)} left"
             if not detail:
                 ends = clock_time(now + timedelta(seconds=hold.seconds_left))
-                detail = f"{int(hold.fraction * 100)}% · Ends ~{ends}" if hold.seconds_left else "100%"
+                detail = f"{int(hold.fraction * 100)}% · Ends {ends}" if hold.seconds_left else "100%"
         else:
             if reading.phase == "Heating" and reading.target is not None:
                 self.bar.update("waiting")
