@@ -20,6 +20,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 import display
+import mainsail_theme
 import preferences
 from alerts import QUIET, Alerts
 from manual_entry import PRESETS, ManualEntry
@@ -98,6 +99,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.get_display(), self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.apply_preferences()
         self.set_backlight(self.normal_brightness())
+        if self.live:
+            self.background.run(lambda *_: None, mainsail_theme.MainsailTheme(self.oven.client).update)
 
         touches = Gtk.GestureClick()
         touches.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
