@@ -227,6 +227,41 @@ class MoonrakerIntegrationTests(unittest.TestCase):
             hold = self.wait_for(client, "Heating").profile.holds[0]
             self.assertEqual((hold.target, hold.minutes), (110, 90))
 
+    def test_reads_every_temperature_with_the_heater_first(self):
+        self.server.status["temperature_sensor salt_bath"] = {"temperature": 61.4}
+        self.server.status["temperature_fan box"] = {"temperature": None, "speed": 0}
+        self.server.status["fan_generic convection"] = {"speed": 1}
+        oven = self.backend()
+        sensors = self.wait_for(oven, "Idle").sensors
+        self.assertEqual([(sensor.key, sensor.name, sensor.temperature) for sensor in sensors], [
+            (CHAMBER, "Oven ui host", 23.2), ("temperature_sensor salt_bath", "Salt bath", 61.4),
+            ("temperature_fan box", "Box", None)])
+        self.assertEqual(self.server.queries[-1]["temperature_sensor salt_bath"], ["temperature"])
+        self.assertEqual(self.server.queries[-1][CHAMBER], ["temperature", "target"])
+
+        self.server.unavailable = True
+        self.assertEqual(self.wait_for(oven, "Disconnected").sensors, sensors)
+
+    def test_manual_heat_can_time_the_hold_from_another_sensor(self):
+        self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}
+        self.server.status["temperature_sensor salt_bath"] = {"temperature": 22}
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Idle")
+        oven.hold_sensor = "temperature_sensor missing"
+        oven.heat(110, 90)
+        deadline = time.monotonic() + 3
+        while "hold sensor is missing" not in oven.dashboard().detail and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertIn("hold sensor is missing", oven.dashboard().detail)
+        self.assertFalse(self.server.commands)
+        while not oven.dashboard().manual and time.monotonic() < deadline:
+            time.sleep(0.01)
+        oven.hold_sensor = "temperature_sensor salt_bath"
+        oven.heat(110, 90)
+        self.wait_for(oven, "Heating")
+        self.assertEqual(self.server.commands, [
+            ("script", 'OVEN_MANUAL_HEAT TARGET=110 SECONDS=5400 SENSOR="temperature_sensor salt_bath"')])
+
     def test_manual_heat_shows_why_klipper_refused(self):
         self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}
         self.server.refusal = ("Error evaluating 'gcode_macro OVEN_MANUAL_HEAT:gcode': "

@@ -20,7 +20,9 @@ CHOICES = {
     "lock_minutes": (0, 1, 5, 15),
     "finish_alert": (True, False),
     "cool_alert": (0, 40, 50, 60),
+    "hold_from_main": (False, True),
 }
+MOST_TOP_SENSORS = 4
 
 
 @dataclass(frozen=True)
@@ -38,6 +40,9 @@ class Preferences:
     hold_presets: tuple[int, ...] = PRESETS  # Minutes.
     finish_alert: bool = True
     cool_alert: int = 0  # Degrees C, or 0 for off.
+    main_sensor: str = ""  # Klipper object for the big number, or "" for the oven heater.
+    top_sensors: tuple[str, ...] = ()  # Klipper objects shown in the top bar.
+    hold_from_main: bool = False  # Start manual heat's hold timer from the big number's sensor.
 
 
 def valid(name, value):
@@ -46,7 +51,16 @@ def valid(name, value):
     if name == "hold_presets":
         return (type(value) in (list, tuple) and len(value) == len(PRESETS)
                 and all(type(minutes) is int and 1 <= minutes < 100 * 60 for minutes in value))
+    if name == "main_sensor":
+        return sensor_name(value)
+    if name == "top_sensors":
+        return (type(value) in (list, tuple) and len(value) <= MOST_TOP_SENSORS
+                and all(sensor_name(sensor) for sensor in value) and len(set(value)) == len(value))
     return any(value == choice and type(value) is type(choice) for choice in CHOICES[name])
+
+
+def sensor_name(value):
+    return type(value) is str and len(value) <= 100 and '"' not in value
 
 
 def path():
@@ -64,8 +78,9 @@ def load():
         return Preferences()
     names = [field.name for field in fields(Preferences)]
     chosen = {name: saved[name] for name in names if name in saved and valid(name, saved[name])}
-    if "hold_presets" in chosen:
-        chosen["hold_presets"] = tuple(chosen["hold_presets"])
+    for name in ("hold_presets", "top_sensors"):
+        if name in chosen:
+            chosen[name] = tuple(chosen[name])
     return replace(Preferences(), **chosen)
 
 

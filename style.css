@@ -10,6 +10,8 @@
 .header { margin-bottom: 8px; min-height: 26px; padding: 0 4px; }
 .link, .clock { color: #a3acb4; font-size: 33px; }
 .link-dot { font-size: 12px; }
+.top-temperatures { color: #d0d6db; font-size: 33px; margin: 0 12px; }
+.heater-reading { color: #a3acb4; font-size: 33px; }
 .page, .actions { border-spacing: 10px; }
 
 .card {
@@ -157,6 +159,7 @@ button.start, button.stop { min-width: 150px; }
 .picker { border-spacing: 8px; }
 .picker-title { font-size: 46px; }
 .choice { min-height: 57px; }
+.screen button.cycle.selected { background: @accent_tint; border-color: @accent; }
 .screen button.choice.selected { background: @accent_tint; border-color: @accent; }
 
 .compact { padding: 8px 10px 10px; }

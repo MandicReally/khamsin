@@ -2,7 +2,7 @@
 
 from time import monotonic
 
-from oven_state import Dashboard, Detail, Hold, HoldProgress, ManualLimits, Profile, Reading, manual_profile
+from oven_state import Dashboard, Detail, Hold, HoldProgress, ManualLimits, Profile, Reading, Sensor, manual_profile
 
 PROFILES = (
     Profile("PPA-CF", "Drying", (Hold(120, 600),)),
@@ -29,10 +29,20 @@ HOLD = 40
 HOLD_END = 1
 COOLDOWN = 12
 AMBIENT = 23
+BOX = 34  # The electronics box runs a little warm.
+
+
+def sensors(temperature):
+    """The oven heater, a probe in the load that trails the air, and the electronics box."""
+    probe = None if temperature is None else round(AMBIENT + (temperature - AMBIENT) * 0.9)
+    return (Sensor("heater_generic chamber", "Chamber", temperature),
+            Sensor("temperature_sensor part_probe", "Part probe", probe),
+            Sensor("temperature_sensor electronics_box", "Electronics box", BOX))
 
 
 class OvenSimulation:
     profiles = PROFILES
+    hold_sensor = ""  # Accepted for the touchscreen's sake. The simulation always times from the chamber.
 
     def __init__(self, clock=monotonic):
         self.clock = clock
@@ -85,7 +95,7 @@ class OvenSimulation:
         reading = self.reading()
         if self.last_reading is not None:
             return Dashboard(Reading("Disconnected", reading.temperature), self.profile, stale=True,
-                             detail="Showing the last chamber reading.")
+                             detail="Showing the last chamber reading.", sensors=sensors(reading.temperature))
         detail = {
             "Cooling": "Heater target cleared." if reading.target is None else "Cooling to target.",
             "Fault": "Chamber not heating at expected rate",
@@ -94,7 +104,7 @@ class OvenSimulation:
         fault = "Chamber not heating at expected rate" if reading.phase == "Fault" else ""
         return Dashboard(reading, self.profile, can_start, self.can_stop(reading), detail=detail,
                          can_resume=self.can_resume(), fault=fault, recovery="restart" if fault else "",
-                         manual=MANUAL_LIMITS if can_start else None)
+                         manual=MANUAL_LIMITS if can_start else None, sensors=sensors(reading.temperature))
 
     @staticmethod
     def cooling_temperature(temperature, elapsed):
@@ -156,7 +166,8 @@ class OvenSimulation:
         return [Detail("Chamber", "Heater on" if reading.target else "Heater off", reading.temperature),
                 Detail("Door", "Open" if reading.phase == "Paused" else "Closed"),
                 Detail("Convection fan", "On" if reading.target or reading.temperature >= 50 else "Off"),
-                Detail("Electronics box", "Fan off", 34)]
+                Detail("Part probe", "", sensors(reading.temperature)[1].temperature),
+                Detail("Electronics box", "Fan off", BOX)]
 
     def versions(self):
         return [("Klipper", "Simulated"), ("Moonraker", "Simulated")]

@@ -123,12 +123,18 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
     def make_header(self):
         header = box(spacing=12, style="header")
         status = box(spacing=7)
-        status.set_hexpand(True)
         self.link_dot = label("●", "link-dot")
         self.link = label(style="link")
         status.append(self.link_dot)
         status.append(self.link)
         header.append(status)
+        # Readings chosen for the top bar. Empty, it still keeps the clock and menu at the right.
+        # On a narrow screen the readings shorten to fit, never the clock.
+        self.top_temperatures = label(style="top-temperatures")
+        self.top_temperatures.set_hexpand(True)
+        self.top_temperatures.set_xalign(0.5)
+        self.top_temperatures.set_ellipsize(Pango.EllipsizeMode.END)
+        header.append(self.top_temperatures)
         if not self.live:
             header.append(self.make_simulation_menu())
         self.clock = label(style="clock")
@@ -199,11 +205,17 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         side.set_halign(Gtk.Align.END)
         heading = box(spacing=8)
         heading.set_halign(Gtk.Align.END)
-        title = self.oven.settings.temperature_label if self.live else "Chamber"
-        heading.append(label(title, "caption"))
+        self.heater_title = self.oven.settings.temperature_label if self.live else "Chamber"
+        self.readout_title = label(self.heater_title, "caption")
+        self.readout_title.set_ellipsize(Pango.EllipsizeMode.END)
+        heading.append(self.readout_title)
         self.stale = label("STALE", "stale")
         heading.append(self.stale)
         side.append(heading)
+        # The heater's own reading, shown when the big number is another sensor.
+        self.heater_reading = label(style="heater-reading")
+        self.heater_reading.set_halign(Gtk.Align.END)
+        side.append(self.heater_reading)
         spacer = box()
         spacer.set_vexpand(True)
         side.append(spacer)
@@ -600,7 +612,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.phase.set_css_classes(["phase", phase_style])
         self.phase.set_label(phase)
         self.show_link(state)
-        self.readout.update(reading.temperature, state.stale)
+        self.show_temperatures(state)
         self.stale.set_visible(state.stale)
         target = reading.target
         if target is not None:
@@ -653,6 +665,29 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.show_notice(*notice, clock)
         self.notice_temperature.set_label(degrees(state.reading.temperature, self.preferences.unit)
                                           if state.reading.temperature is not None else "")
+
+    def show_temperatures(self, state):
+        """The big number, its name, the heater beside it when they differ, and the top bar."""
+        unit = self.preferences.unit
+        sensors = {sensor.key: sensor for sensor in state.sensors}
+        heater = state.sensors[0].key if state.sensors else None
+        main = sensors.get(self.preferences.main_sensor)
+        if main is None or main.key == heater or main.temperature is None:
+            main = None
+        self.readout.update(round(main.temperature) if main else state.reading.temperature, state.stale)
+        self.readout_title.set_label(main.name if main else self.heater_title)
+        known = main and state.reading.temperature is not None
+        self.heater_reading.set_label(
+            f"{self.heater_title} {degrees(state.reading.temperature, unit)}" if known else "")
+        self.heater_reading.set_visible(bool(known))
+        self.oven.hold_sensor = main.key if main and self.preferences.hold_from_main else ""
+
+        # The heater is always in the readout panel, as the big number or beside it, so never up here.
+        shown = [sensors[key] for key in self.preferences.top_sensors
+                 if key in sensors and key not in {heater, main and main.key}]
+        self.top_temperatures.set_label("   ".join(
+            f"{sensor.name} {'—' if sensor.temperature is None else degrees(round(sensor.temperature), unit)}"
+            for sensor in shown))
 
     def show_progress(self, state, now):
         reading, profile = state.reading, state.profile

@@ -65,6 +65,15 @@ class Detail:
 
 
 @dataclass(frozen=True)
+class Sensor:
+    """One temperature Klipper reports, named by its Klipper object, such as "temperature_sensor salt"."""
+
+    key: str
+    name: str
+    temperature: float | None = None
+
+
+@dataclass(frozen=True)
 class HoldProgress:
     stage: int
     stages: int
@@ -97,3 +106,4 @@ class Dashboard:
     fault: str = ""  # The controller's full explanation.
     recovery: str = ""  # "restart" or "clear" when the touchscreen can recover from the fault.
     manual: ManualLimits | None = None  # Set only while manual heat can start.
+    sensors: tuple[Sensor, ...] = ()  # Every temperature, the oven heater first.

@@ -72,7 +72,7 @@ class MenuPages:
         self.pending_power = None
         for name, make in (("menu", self.make_menu), ("wifi", self.make_wifi), ("password", self.make_password),
                            ("display", self.make_display), ("colors", self.make_colors),
-                           ("general", self.make_general),
+                           ("general", self.make_general), ("sensors", self.make_sensors),
                            ("status", self.make_status),
                            ("alerts", self.make_alerts), ("system", self.make_system), ("power", self.make_power),
                            ("confirm", self.make_confirm), ("fault", self.make_fault),
@@ -339,9 +339,11 @@ class MenuPages:
         page.append(self.title_row("Preferences"))
         rows = box(vertical=True, spacing=8)
         reset = button("Reset", lambda _: self.set_preference(hold_presets=PRESETS), "cycle")
+        temperatures = button("Choose ›", lambda _: self.open_sensors(), "cycle")
         self.cycles.append(lambda: reset.set_sensitive(self.preferences.hold_presets != PRESETS))
         for title, note, control in (
                 ("Units", "", self.cycle("unit", lambda unit: f"°{unit}")),
+                ("Temperatures", "Big number and top bar", temperatures),
                 ("Clock", "", self.cycle("clock", str)),
                 ("Screen lock", "Locks when idle. Stop always works.",
                  self.cycle("lock_minutes", lambda minutes: f"{minutes} min" if minutes else "Off")),
@@ -352,6 +354,83 @@ class MenuPages:
             rows.append(row)
         page.append(scroller(rows))
         return page
+
+    # Temperatures
+
+    def make_sensors(self):
+        page = box(vertical=True, style="page")
+        page.append(self.title_row("Temperatures", back="general"))
+        rows = box(vertical=True, spacing=8)
+        row, _ = self.setting_row(
+            "Hold timer starts from", "Manual heat. The heater always controls from its own sensor.",
+            self.cycle("hold_from_main", lambda chosen: "Main" if chosen else "Heater"))
+        rows.append(row)
+        self.sensors_note = wrapped(style="note")
+        rows.append(self.sensors_note)
+        self.sensor_rows = box(vertical=True, spacing=8)
+        self.sensor_rows.shown_keys = None
+        rows.append(self.sensor_rows)
+        page.append(scroller(rows))
+        self.cycles.append(self.mark_sensors)
+        return page
+
+    def open_sensors(self):
+        self.show_page("sensors")
+        self.show_sensors()
+
+    def show_sensors(self):
+        """List Klipper's temperatures, rebuilding the rows only when the sensors change."""
+        if self.pages.get_visible_child_name() != "sensors":
+            return
+        sensors = self.oven.dashboard().sensors
+        keys = [sensor.key for sensor in sensors]
+        if keys != self.sensor_rows.shown_keys:
+            clear(self.sensor_rows)
+            self.sensor_rows.shown_keys = keys
+            self.sensor_widgets = {}
+            for index, sensor in enumerate(sensors):
+                controls = box(spacing=8)
+                main = button("Main", lambda _, key=sensor.key, index=index: self.choose_main(key, index), "cycle")
+                top = button("Top bar", lambda _, key=sensor.key: self.toggle_top(key), "cycle")
+                controls.append(main)
+                controls.append(top)
+                row, note = self.setting_row(sensor.name, "", controls)
+                row.get_first_child().get_first_child().set_ellipsize(Pango.EllipsizeMode.END)
+                self.sensor_rows.append(row)
+                self.sensor_widgets[sensor.key] = main, top, note
+        for sensor in sensors:
+            note = self.sensor_widgets[sensor.key][2]
+            reading = "No reading" if sensor.temperature is None else degrees(round(sensor.temperature),
+                                                                               self.preferences.unit)
+            note.set_label(f"Oven heater · {reading}" if sensor is sensors[0] else reading)
+        self.set_note(self.sensors_note, "" if sensors else "Waiting for Klipper to list its sensors")
+        self.mark_sensors()
+        self.later(2000, "sensors", self.show_sensors)
+
+    def mark_sensors(self):
+        widgets = getattr(self, "sensor_widgets", {})
+        heater = next(iter(widgets), None)
+        main = self.preferences.main_sensor if self.preferences.main_sensor in widgets else heater
+        for key, (main_button, top_button, _) in widgets.items():
+            mark_selected(main_button, key == main)
+            # The heater always shows in the readout panel, so it never needs the top bar.
+            up_top = key not in {main, heater}
+            mark_selected(top_button, up_top and key in self.preferences.top_sensors)
+            top_button.set_sensitive(up_top)
+
+    def choose_main(self, key, index):
+        self.set_preference(main_sensor="" if index == 0 else key)
+
+    def toggle_top(self, key):
+        chosen = list(self.preferences.top_sensors)
+        if key in chosen:
+            chosen.remove(key)
+        elif len(chosen) < preferences.MOST_TOP_SENSORS:
+            chosen.append(key)
+        else:
+            self.set_note(self.sensors_note, f"The top bar fits {preferences.MOST_TOP_SENSORS} at most")
+            return
+        self.set_preference(top_sensors=tuple(chosen))
 
     def swatches(self, title, name):
         """A row of colors to tap, with the chosen one named underneath."""

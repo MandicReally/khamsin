@@ -19,7 +19,9 @@ class PreferencesTests(unittest.TestCase):
     def test_round_trip(self):
         self.assertEqual(preferences.load(), Preferences())
         chosen = Preferences(rotate_180=True, brightness=60, style="Modern", temperature_color="Ice", accent_color="Pink", unit="F", cool_alert=50,
-                             clock="24-hour", lock_minutes=5, hold_presets=(15, 90, 600, 1440))
+                             clock="24-hour", lock_minutes=5, hold_presets=(15, 90, 600, 1440),
+                             main_sensor="temperature_sensor salt", hold_from_main=True,
+                             top_sensors=("temperature_sensor box", "temperature_fan pi"))
         preferences.save(chosen)
         self.assertEqual(preferences.load(), chosen)
 
@@ -32,7 +34,8 @@ class PreferencesTests(unittest.TestCase):
             self.write(text)
             self.assertEqual(preferences.load(), Preferences())
         self.write(json.dumps({"accent_color": "Plaid", "brightness": 0, "dim_minutes": True, "unit": "F", "other": 1,
-                               "lock_minutes": 2, "hold_presets": [30, 60, 0, 480]}))
+                               "lock_minutes": 2, "hold_presets": [30, 60, 0, 480], "main_sensor": 5,
+                               "top_sensors": ["a", "a"], "hold_from_main": "yes"}))
         self.assertEqual(preferences.load(), Preferences(unit="F"))
 
 

@@ -29,6 +29,15 @@ To remove Khamsin, run `./khamsin/uninstall.sh`. It undoes the changes above and
 
 Shut the Pi down from the **Power** screen before cutting its power, especially after an update. Files that are still being saved can be lost.
 
+### What your Klipper setup needs
+
+Khamsin works with any board Klipper supports. It never uses pins itself: the touchscreen sends ordinary Klipper commands, and the pins stay in your own `printer.cfg`. Your names for things don't matter, with two exceptions:
+
+- The oven heater must be a `[heater_generic]`, with any name. Setting it up as `extruder` or `heater_bed` isn't supported. If you have more than one, the installer asks which heats the oven.
+- A door switch, if you have one, must be `[gcode_button door]`. Manual heat refuses to start while it reads open.
+
+Every other temperature Klipper reports, such as a `[temperature_sensor]` in the load, is found by itself. See [Temperatures](#temperatures).
+
 To start your own G-code recipes from the touchscreen, list them in `moonraker.local.json`, in the format shown in [the example](bench/moonraker.example.json).
 
 The sections below cover doing each part by hand.
@@ -65,6 +74,8 @@ Tap **Target** to enter any temperature and hold time without a G-code file. Kli
 
 The hold starts within 2 °C of the target. The countdown stops while the job is paused or the chamber is more than 10 °C below target. The run ends with an error and the heater off after two hours in total below temperature. It refuses to start while `[gcode_button door]`, if you have one, reads open.
 
+With **Hold timer starts from** set to **Main** under [Temperatures](#temperatures), the hold waits for the sensor shown as the big number instead, such as a probe in a salt bath. The heater still controls from its own sensor, so a load that never comes within 2 °C of the target ends the run after the two hours. G-code recipes time their holds themselves.
+
 If opening the door pauses the job in your configuration, **Start** becomes **Resume**. Close the door and tap it to reheat and continue. For this to work, your `RESUME` macro must restore the heater target.
 
 ### Raising the temperature limit
@@ -82,6 +93,16 @@ The display shows three digits, so it cannot go past 999 °C. Kilns are not supp
 
 This is software control. An oven still needs a hardware E-stop and an independent over-temperature cutoff.
 
+## Temperatures
+
+Under **☰ → Preferences → Temperatures**, every temperature Klipper reports is listed with its reading:
+
+- **Main** puts that sensor on the big number. When it isn't the oven heater, the heater's reading shows smaller beside it, so you can always see what Klipper is controlling.
+- **Top bar** adds that sensor's reading to the bar at the top of the home screen. Up to four fit. On a narrow screen they shorten to fit, never the clock.
+- **Hold timer starts from** chooses whether manual heat's hold waits for the heater's sensor or the big number's. See [Manual heat](#manual-heat).
+
+Alerts, the cooldown notice and the checks before Start always use the oven heater.
+
 ## Menu
 
 Tap **☰** on the home screen.
@@ -90,7 +111,7 @@ Tap **☰** on the home screen.
 |---|---|---|
 | Wi-Fi | Join, rejoin or change networks with an on-screen keyboard. Hidden networks and company logins are not supported. | NetworkManager |
 | Display | Rotate 180°, brightness, dim when idle. **Colors** opens the interface style (Digital or Modern), temperature digits, temperature color and highlight color | X11 for rotation, a Linux backlight for brightness and dimming |
-| Preferences | °C or °F, 12-hour or 24-hour clock, screen lock and hold presets | |
+| Preferences | °C or °F, 12-hour or 24-hour clock, screen lock and hold presets. **Temperatures** chooses which sensors the home screen shows. | |
 | Oven status | Door, fans and temperatures that Klipper reports | Moonraker |
 | Alerts | Fill the screen when a run finishes or the chamber cools | |
 | System | IP address and versions. **Power** opens the power screen. | |

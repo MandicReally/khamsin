@@ -13,7 +13,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from oven_state import MANUAL_FILE, Dashboard, Detail, HoldProgress, ManualLimits, Profile, Reading, manual_profile
+from oven_state import (MANUAL_FILE, Dashboard, Detail, HoldProgress, ManualLimits, Profile, Reading, Sensor,
+                        manual_profile)
 
 POLL_INTERVAL = 1
 STALE_AFTER = 3
@@ -25,6 +26,8 @@ MANUAL_OBJECT = "gcode_macro OVEN_MANUAL_HEAT"
 MANUAL_FIELDS = ["min_target", "max_target", "max_seconds", "target", "seconds"]
 DETAIL_KINDS = ("heater_generic", "gcode_button", "heater_fan", "fan_generic", "temperature_fan",
                 "temperature_sensor")
+TEMPERATURE_KINDS = ("heater_generic", "temperature_sensor", "temperature_fan", "extruder", "heater_bed")
+LIST_EVERY = 60  # Seconds between checks for sensors added to Klipper.
 REQUEST_ERRORS = (OSError, ValueError, HTTPException)
 
 
@@ -105,6 +108,8 @@ class MoonrakerClient:
         self.settings = settings
         self.api_key = os.environ.get("MOONRAKER_API_KEY")
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
+        self.sensor_names = ()
+        self.listed_at = None
 
     def request(self, path, body=None, *, method=None, timeout=2):
         headers = {"Accept": "application/json"}
@@ -136,7 +141,21 @@ class MoonrakerClient:
             return ""
         return message.strip() if isinstance(message, str) else ""
 
+    def list_sensors(self):
+        """Learn which temperatures Klipper has. A failed check keeps the last list."""
+        now = monotonic()
+        if self.listed_at is not None and now - self.listed_at < LIST_EVERY:
+            return
+        self.listed_at = now
+        try:
+            names = mapping(self.request("/printer/objects/list")).get("objects")
+        except REQUEST_ERRORS:
+            return
+        if isinstance(names, list):
+            self.sensor_names = tuple(name for name in names if isinstance(name, str) and is_temperature(name))
+
     def read_status(self):
+        self.list_sensors()
         objects = {
             "webhooks": ["state"],
             "print_stats": ["state", "filename", "total_duration", "message"],
@@ -144,6 +163,8 @@ class MoonrakerClient:
             self.settings.status_object: STATUS_FIELDS,
             MANUAL_OBJECT: MANUAL_FIELDS,
         }
+        for name in self.sensor_names:
+            objects.setdefault(name, ["temperature"])
         try:
             result = self.request("/printer/objects/query", {"objects": objects})
         except HTTPError as error:
@@ -160,9 +181,14 @@ class MoonrakerClient:
         self.check_idle()
         self.command("/printer/print/start?" + urlencode({"filename": filename}))
 
-    def heat(self, target, minutes):
+    def heat(self, target, minutes, sensor=""):
+        """Start manual heat. With a sensor, the hold timer waits for that sensor instead of the heater's."""
         self.check_idle()
         script = f"OVEN_MANUAL_HEAT TARGET={int(target)} SECONDS={int(minutes) * 60}"
+        if sensor and sensor != self.settings.chamber_object:
+            if sensor not in self.sensor_names or '"' in sensor:
+                raise Unavailable("Waiting", "The hold sensor is missing. Check Settings.")
+            script += f' SENSOR="{sensor}"'
         self.command("/printer/gcode/script", {"script": script})
 
     def resume(self):
@@ -238,11 +264,28 @@ class MoonrakerClient:
             raise ValueError("Moonraker did not acknowledge the request.")
 
 
+def is_temperature(name):
+    return name.split(" ")[0] in TEMPERATURE_KINDS or name.startswith("extruder")
+
+
+def title_of(name):
+    """A readable name for a Klipper object: "temperature_sensor salt_bath" becomes "Salt bath"."""
+    kind, _, title = name.partition(" ")
+    title = (title or kind).replace("_", " ").strip()
+    return title[:1].upper() + title[1:]
+
+
+def read_sensors(status, heater, names):
+    """The heater first, then every other temperature in Klipper's order."""
+    ordered = [heater, *(name for name in names if name != heater)]
+    return tuple(Sensor(name, title_of(name), number(mapping(status.get(name)).get("temperature")))
+                 for name in ordered)
+
+
 def describe(name, status):
     """Turn one Klipper object into a line for the oven status page."""
-    kind, _, title = name.partition(" ")
-    title = title.replace("_", " ").strip()
-    title = title[:1].upper() + title[1:]
+    kind = name.partition(" ")[0]
+    title = title_of(name)
     if kind == "gcode_button":
         words = {"PRESSED": "Closed", "RELEASED": "Open"} if title.lower() == "door" else {
             "PRESSED": "Pressed", "RELEASED": "Released"}
@@ -324,6 +367,7 @@ class MoonrakerOven:
         self.polled_at = 0
         self.next_poll = 0
         self.command_error = ""
+        self.hold_sensor = ""  # Set by the touchscreen: the sensor whose reading starts the hold timer.
         self.current = Dashboard(Reading("Connecting"), self.selected, detail="Connecting to Moonraker.")
 
     def close(self):
@@ -332,8 +376,10 @@ class MoonrakerOven:
     def disconnected(self, phase, detail, fault=""):
         temperature = self.current.reading.temperature
         recovery = "restart" if phase == "Fault" and self.enable_controls else ""
+        # Keep the last readings, marked stale, so the big number stays on the sensor it was showing.
         return Dashboard(Reading(phase, temperature), self.current.profile,
-                         stale=temperature is not None, detail=detail, fault=fault, recovery=recovery)
+                         stale=temperature is not None, detail=detail, fault=fault, recovery=recovery,
+                         sensors=self.current.sensors)
 
     def fresh_state(self, now):
         if self.polled_at and now - self.polled_at >= STALE_AFTER:
@@ -432,7 +478,8 @@ class MoonrakerOven:
         return Dashboard(Reading(phase, round(temperature), round(target) if target and target > 0 else None,
                                  progress), profile, can_start, can_stop, detail=detail,
                          can_resume=can_resume, fault=fault, recovery=recovery,
-                         manual=manual_limits(manual) if ready else None)
+                         manual=manual_limits(manual) if ready else None,
+                         sensors=read_sensors(status, self.settings.chamber_object, self.client.sensor_names))
 
     def choose(self, profile):
         if self.dashboard().can_start and profile in self.profiles:
@@ -444,7 +491,7 @@ class MoonrakerOven:
             return
         if self.selected.filename == MANUAL_FILE and self.selected.holds:
             hold = self.selected.holds[0]
-            self.send("Start", self.client.heat, hold.target, hold.minutes)
+            self.send("Start", self.client.heat, hold.target, hold.minutes, self.hold_sensor)
         else:
             self.send("Start", self.client.start, self.selected.filename)
 
@@ -452,7 +499,7 @@ class MoonrakerOven:
         if self.dashboard().manual:
             self.selected = manual_profile(target, minutes)
             self.current = replace(self.current, profile=self.selected)
-            self.send("Start", self.client.heat, target, minutes)
+            self.send("Start", self.client.heat, target, minutes, self.hold_sensor)
 
     def recover(self):
         how = self.dashboard().recovery
