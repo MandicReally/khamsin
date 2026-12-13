@@ -607,7 +607,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             "Disconnected": "alarm",
             "Access denied": "alarm",
             "Sensor missing": "alarm",
-            "Target active": "alarm",
+            "Heater on": "hot",
         }.get(phase, "neutral")
         self.phase.set_css_classes(["phase", phase_style])
         self.phase.set_label(phase)

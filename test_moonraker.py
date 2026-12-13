@@ -212,7 +212,7 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         self.assertFalse(missing.can_start)
         self.assertTrue(missing.stale)
         self.server.status[CHAMBER] = {"temperature": 72, "target": 80}
-        self.assertFalse(self.wait_for(oven, "Target active").can_start)
+        self.assertFalse(self.wait_for(oven, "Heater on").can_start)
 
     def test_manual_heat_starts_and_recovers_its_settings(self):
         self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}

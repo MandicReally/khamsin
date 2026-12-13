@@ -456,7 +456,10 @@ class MoonrakerOven:
             if idle:
                 phase = {"standby": "Idle", "complete": "Complete", "cancelled": "Stopped"}[state]
                 if target is not None and target > 0:
-                    phase, detail = "Target active", "Clear the heater target in Mainsail."
+                    # Set from Mainsail or a macro, such as PID tuning. Normal, but it blocks Start.
+                    phase = "Heater on"
+                    detail = ("Set outside Khamsin. Clear it to start a run." if self.enable_controls
+                              else "Set outside Khamsin")
             elif state == "error":
                 phase, detail = "Fault", "Klipper reported a job error. See Mainsail."
                 message = job.get("message")
@@ -473,7 +476,7 @@ class MoonrakerOven:
                              profile, can_stop=can_stop, fault=fault, recovery=recovery,
                              stale=self.current.reading.temperature is not None,
                              detail="Check the configured chamber object.")
-        ready = self.enable_controls and idle and phase != "Target active"
+        ready = self.enable_controls and idle and phase != "Heater on"
         can_start = ready and profile is not None
         return Dashboard(Reading(phase, round(temperature), round(target) if target and target > 0 else None,
                                  progress), profile, can_start, can_stop, detail=detail,
