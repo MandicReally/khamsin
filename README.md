@@ -110,7 +110,7 @@ Tap **☰** on the home screen.
 | Screen | What it does | Needs |
 |---|---|---|
 | Wi-Fi | Join, rejoin or change networks with an on-screen keyboard. Hidden networks and company logins are not supported. | NetworkManager |
-| Display | Rotate 180°, brightness, dim when idle. **Colors** opens the interface style (Digital or Modern), temperature digits, temperature color and highlight color | X11 for rotation, a Linux backlight for brightness and dimming |
+| Display | Rotate 180°, brightness, dim when idle, the Mainsail theme. **Colors** opens the interface style (Digital or Modern), temperature digits, temperature color and highlight color | X11 for rotation, a Linux backlight for brightness and dimming |
 | Preferences | °C or °F, 12-hour or 24-hour clock, screen lock and hold presets. **Temperatures** chooses which sensors the home screen shows. | |
 | Oven status | Door, fans and temperatures that Klipper reports | Moonraker |
 | Alerts | Fill the screen when a run finishes or the chamber cools | |
@@ -143,7 +143,7 @@ On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead.
 
 ## Mainsail theme
 
-Khamsin can dress Mainsail to match the touchscreen: black panels with thin borders, the amber highlight, VT323 titles, and the Khamsin logo and browser icon. It is off until you turn it on. On the touchscreen, open **☰**, **Display**, **Colors** and turn on **Mainsail theme**. Without the touchscreen, run this from the repository folder on the Pi:
+Khamsin can dress Mainsail to match the touchscreen: black panels with thin borders, the amber highlight, VT323 titles, and the Khamsin logo and browser icon. It is off until you turn it on. On the touchscreen, open **☰**, **Display** and turn on **Mainsail theme**. Without the touchscreen, run this from the repository folder on the Pi:
 
 ```sh
 python3 mainsail_theme.py on

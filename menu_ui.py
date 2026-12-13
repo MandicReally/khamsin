@@ -313,7 +313,7 @@ class MenuPages:
 
     def make_display(self):
         page = box(vertical=True, style="page")
-        colors = button("Colors", lambda _: self.open_colors(), "back")
+        colors = button("Colors", lambda _: self.show_page("colors"), "back")
         page.append(self.title_row("Display", action=colors))
         rows = box(vertical=True, spacing=8)
         self.rotation = Gtk.Switch()
@@ -332,6 +332,12 @@ class MenuPages:
 
         self.dim_choice = self.cycle("dim_minutes", lambda minutes: f"{minutes} min" if minutes else "Never")
         row, _ = self.setting_row("Dim when idle", "Never dims during a run. Touch to wake.", self.dim_choice)
+        rows.append(row)
+
+        self.mainsail = Gtk.Switch()
+        self.mainsail.connect("notify::active", self.on_mainsail_theme)
+        self.setting_mainsail = False
+        row, self.mainsail_note = self.setting_row("Mainsail theme", "", self.mainsail)
         rows.append(row)
         page.append(scroller(rows))
         return page
@@ -465,16 +471,10 @@ class MenuPages:
         rows.append(row)
         rows.append(self.swatches("Temperature color", "temperature_color"))
         rows.append(self.swatches("Highlight color", "accent_color"))
-        self.mainsail = Gtk.Switch()
-        self.mainsail.connect("notify::active", self.on_mainsail_theme)
-        self.setting_mainsail = False
-        row, self.mainsail_note = self.setting_row("Mainsail theme", "", self.mainsail)
-        rows.append(row)
         page.append(scroller(rows))
         return page
 
-    def open_colors(self):
-        self.show_page("colors")
+    def check_mainsail_theme(self):
         client = getattr(self.oven, "client", None)
         self.mainsail.set_sensitive(False)
         if client is None:
@@ -536,6 +536,7 @@ class MenuPages:
         self.dim_choice.set_sensitive(not problem)
         self.brightness_note.set_label(problem)
         self.brightness_note.set_visible(bool(problem))
+        self.check_mainsail_theme()
         self.show_page("display")
 
     def set_rotation(self, active):
