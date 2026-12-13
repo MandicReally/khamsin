@@ -1,4 +1,4 @@
-"""Drawn widgets: the seven-segment temperature readout and the hold progress bar."""
+"""Drawn widgets: the seven-segment temperature readout, the hold progress bar and the boot screen."""
 
 from math import pi
 
@@ -6,10 +6,11 @@ import cairo
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 import segments as seg
 from oven_state import in_unit
+from splash import END, LEAVE, Splash
 
 GLOW_STROKES = ((0.10, 0.08), (0.06, 0.12), (0.03, 0.18))  # (width per digit height, opacity)
 BAR_TROUGH = "#1e2328"
@@ -241,3 +242,39 @@ class HoldBar(Gtk.DrawingArea):
                 rounded(cr, x, 0, span * done, height, BAR_RADIUS)
                 cr.fill()
             x += span + BAR_GAP
+
+
+class BootScreen(Gtk.DrawingArea):
+    """Play the boot animation once over the dashboard, then call finished."""
+
+    LONGEST_STEP = 0.05  # A slow first frame delays the animation instead of skipping part of it.
+
+    def __init__(self, finished):
+        super().__init__(hexpand=True, vexpand=True)
+        self.finished = finished
+        self.splash = None
+        self.time = 0
+        self.last_frame = None
+        self.set_draw_func(self.draw)
+        self.add_tick_callback(self.advance)
+
+    def leave(self):
+        """Skip to the exit."""
+        self.time = max(self.time, LEAVE)
+
+    def advance(self, _widget, clock):
+        now = clock.get_frame_time() / 1_000_000
+        if self.last_frame is not None:
+            self.time += min(now - self.last_frame, self.LONGEST_STEP)
+        self.last_frame = now
+        if self.time >= END:
+            GLib.idle_add(self.finished)  # Not from here: this removes the widget GTK is updating.
+            return GLib.SOURCE_REMOVE
+        self.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def draw(self, _widget, cr, width, height):
+        # Built here rather than at startup, so a problem with the logo can never stop the oven's controls from opening.
+        if self.splash is None or (self.splash.width, self.splash.height) != (width, height):
+            self.splash = Splash(width, height)
+        self.splash.draw(cr, self.time)

@@ -26,7 +26,7 @@ from manual_entry import PRESETS, ManualEntry
 from moonraker import MoonrakerOven, Settings
 from menu_ui import MenuPages
 from oven_state import clock_time, degrees, duration, in_unit
-from readout import HoldBar, SegmentReadout
+from readout import BootScreen, HoldBar, SegmentReadout
 from segments import bar_weights
 from simulation import SCENES, OvenSimulation
 from widgets import Background, box, button, label, mark_selected, on_hold, scroller
@@ -34,6 +34,7 @@ from widgets import Background, box, button, label, mark_selected, on_hold, scro
 DIM_PERCENT = 5
 LOWEST_BRIGHTNESS = 10  # The slider goes no lower, so anything below this is a dimmed screen.
 OFFLINE_PHASES = {"Disconnected", "Access denied"}
+BOOT_PHASES = {*QUIET, *OFFLINE_PHASES, "Connecting"}  # Anything else ends the boot screen at once.
 
 
 def countdown(seconds):
@@ -76,7 +77,13 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.previous_state = None
 
         self.root = box(vertical=True, style="screen")
-        self.set_child(self.root)
+        self.overlay = Gtk.Overlay()
+        self.overlay.set_child(self.root)
+        self.set_child(self.overlay)
+        self.boot = None
+        if not options.scene:
+            self.boot = BootScreen(self.end_boot)
+            self.overlay.add_overlay(self.boot)
         self.header = self.make_header()
         self.root.append(self.header)
         self.pages = Gtk.Stack(hhomogeneous=False, vhomogeneous=False, vexpand=True)
@@ -107,6 +114,11 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.set_cursor_from_name("none")
         if not options.windowed:
             self.fullscreen()
+
+    def end_boot(self):
+        if self.boot:
+            self.overlay.remove_overlay(self.boot)
+            self.boot = None
 
     def make_header(self):
         header = box(spacing=12, style="header")
@@ -384,8 +396,12 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         return level if level >= LOWEST_BRIGHTNESS else 100
 
     def on_touch(self, gesture, *_):
-        """Count touches as activity. The touch that wakes a dimmed screen does nothing else."""
+        """Count touches as activity. One that wakes a dimmed screen or skips the boot screen does nothing else."""
         self.last_touch = monotonic()
+        if self.boot:
+            self.boot.leave()
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            return
         if self.dimmed:
             self.wake()
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
@@ -513,6 +529,9 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         if self.dimmed:
             self.wake()
             return True
+        if self.boot:
+            self.boot.leave()
+            return True
         if key != Gdk.KEY_Escape:
             return False
         if self.pages.get_visible_child_name() != "dashboard":
@@ -557,6 +576,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         if self.clock.get_label() != clock:
             self.clock.set_label(clock)
         state = self.oven.dashboard()
+        if state.reading.phase not in BOOT_PHASES or state.can_stop:
+            self.end_boot()
         self.update_dimming(state)
         self.update_lock()
         if state == self.previous_state:

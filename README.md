@@ -92,6 +92,8 @@ Tap **☰** on the home screen.
 | System | IP address and versions. **Power** opens the power screen. | |
 | Power | Restart the app or Klipper, reboot or shut down the Pi. Refused during a run or while a heater target is set. | `--enable-controls` |
 
+A short boot screen plays when the app opens. Tap to skip it. It gives way at once to an active run, a fault, or any other state that needs attention.
+
 Rotation turns the picture and touch together, but not the boot text. Dimming never happens during a run or while an alert is on screen, and the touch that wakes the screen does nothing else. Choices are saved in `~/.config/khamsin/settings.json`. Klipper always works in °C.
 
 The screen lock turns on after the idle time you choose and whenever the app starts. While locked, only **Stop**, **OK** and **Hold to unlock** respond. It guards against bumps and curious hands, not intruders: there is no PIN, and Mainsail can still control the oven.
@@ -142,9 +144,9 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 /usr/bin/python3 oven_ui.py --windowed --size 480 800 --scene anneal
 ```
 
-Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
+Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. `--scene` skips the boot screen. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py` and plays the boot screen, `splash.py` draws the boot animation from `logo/khamsin-logo.svg`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
 
 ## License
 
