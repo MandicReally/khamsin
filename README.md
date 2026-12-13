@@ -116,15 +116,17 @@ On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead.
 
 ## Mainsail theme
 
-[mainsail-theme](mainsail-theme) dresses Mainsail to match the touchscreen: black panels with thin borders, the amber highlight, VT323 titles, and the Khamsin logo and browser icon. It replaces Mainsail's Primary Color setting.
-
-In Mainsail, open **Machine**, turn on **Show Hidden Files** in the file manager's settings, create a `.theme` folder in the config root and upload every file from `mainsail-theme` into it. Or, from this folder on the Pi:
+Khamsin can dress Mainsail to match the touchscreen: black panels with thin borders, the amber highlight, VT323 titles, and the Khamsin logo and browser icon. It is off until you turn it on. On the touchscreen, open **☰**, **Display**, **Colors** and turn on **Mainsail theme**. Without the touchscreen, run this from the repository folder on the Pi:
 
 ```sh
-for file in mainsail-theme/*; do curl -sf -F "file=@$file" -F root=config -F path=.theme http://127.0.0.1:7125/server/files/upload >/dev/null || echo "Upload failed: $file"; done
+python3 mainsail_theme.py on
 ```
 
-Reload Mainsail. If the old icon or colors remain, clear the browser cache with Ctrl+Shift+R. To go back to Mainsail's look, delete the `.theme` folder. [Mainsail custom themes](https://docs.mainsail.xyz/features/custom-themes/)
+Use `off` to remove it, or `status` to check. Then reload Mainsail. If the old look remains, clear the browser cache with Ctrl+Shift+R.
+
+Mainsail's theme menu has no effect while this is on, because Mainsail lets a custom theme take the place of the chosen one. Turn it off to use the menu again. [Mainsail custom themes](https://docs.mainsail.xyz/features/custom-themes/)
+
+The files in [mainsail-theme](mainsail-theme) go into the `.theme` folder in Klipper's config folder, with `khamsin.json` listing what was added. Turning it off removes only those files. If you edit one of them in Mainsail, it is left in place. If Mainsail already has a custom theme of your own, Khamsin refuses to replace it. While it is on, the touchscreen app brings the files up to date each time it starts, so updates reach Mainsail.
 
 ## Updates
 
@@ -156,7 +158,7 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `mainsail_theme.py` turns the Mainsail theme on and off, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
 
 ## License
 

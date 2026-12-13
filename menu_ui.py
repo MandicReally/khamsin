@@ -12,6 +12,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Pango
 
 import display
+import mainsail_theme
 import network
 import preferences
 from appearance import COLORS, STYLES
@@ -42,6 +43,7 @@ POWER = {
     "shutdown": ("Shut down the Pi", "Cut and restore power to start it again."),
 }
 HOT = 50
+MAINSAIL_NOTE = "Khamsin's colors and logo in Mainsail. While on, its theme menu has no effect."
 
 
 def app_version():
@@ -311,7 +313,7 @@ class MenuPages:
 
     def make_display(self):
         page = box(vertical=True, style="page")
-        colors = button("Colors", lambda _: self.show_page("colors"), "back")
+        colors = button("Colors", lambda _: self.open_colors(), "back")
         page.append(self.title_row("Display", action=colors))
         rows = box(vertical=True, spacing=8)
         self.rotation = Gtk.Switch()
@@ -384,8 +386,56 @@ class MenuPages:
         rows.append(row)
         rows.append(self.swatches("Temperature color", "temperature_color"))
         rows.append(self.swatches("Highlight color", "accent_color"))
+        self.mainsail = Gtk.Switch()
+        self.mainsail.connect("notify::active", self.on_mainsail_theme)
+        self.setting_mainsail = False
+        row, self.mainsail_note = self.setting_row("Mainsail theme", "", self.mainsail)
+        rows.append(row)
         page.append(scroller(rows))
         return page
+
+    def open_colors(self):
+        self.show_page("colors")
+        client = getattr(self.oven, "client", None)
+        self.mainsail.set_sensitive(False)
+        if client is None:
+            self.set_mainsail_theme(False, "Needs Moonraker")
+            return
+        self.mainsail_note.set_label("Checking Mainsail…")
+        self.background.run(self.show_mainsail_theme, mainsail_theme.MainsailTheme(client).state)
+
+    def show_mainsail_theme(self, state, problem):
+        if problem:
+            self.set_mainsail_theme(False, str(problem))
+        elif state == mainsail_theme.OTHER:
+            self.set_mainsail_theme(False, "Mainsail already has another custom theme")
+        else:
+            self.set_mainsail_theme(state == mainsail_theme.ON, MAINSAIL_NOTE, sensitive=True)
+
+    def set_mainsail_theme(self, active, note, sensitive=False):
+        self.setting_mainsail = True
+        self.mainsail.set_active(active)
+        self.setting_mainsail = False
+        self.mainsail.set_sensitive(sensitive)
+        self.mainsail_note.set_label(note)
+
+    def on_mainsail_theme(self, switch, _):
+        if self.setting_mainsail:
+            return
+        wanted = switch.get_active()
+        theme = mainsail_theme.MainsailTheme(self.oven.client)
+        switch.set_sensitive(False)
+        self.mainsail_note.set_label("Updating Mainsail…")
+
+        def done(edited, problem):
+            if problem:
+                self.set_mainsail_theme(not wanted, str(problem), sensitive=True)
+                return
+            note = mainsail_theme.kept_note(edited) or (
+                "On. Reload Mainsail to see it." if wanted else "Off. Mainsail's theme menu works again.")
+            self.set_mainsail_theme(wanted, note, sensitive=True)
+
+        self.background.run(done, theme.turn_on if wanted else theme.turn_off)
 
     def open_display(self):
         try:
