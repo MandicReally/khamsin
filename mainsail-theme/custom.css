@@ -1,0 +1,93 @@
+/* Khamsin theme for Mainsail: the touchscreen's black panels, amber highlight and VT323 headings.
+   Mainsail loads this from the .theme folder in Klipper's config directory. See README.md. */
+
+@font-face {
+    font-family: "Khamsin VT323";
+    src: url("/server/files/config/.theme/VT323-Regular.ttf") format("truetype");
+    font-display: swap;
+}
+
+/* Amber replaces Mainsail's blue everywhere it uses the primary color.
+   This overrides the Primary Color setting in Mainsail's interface settings. */
+:root:root {
+    --v-primary-base: #ff9414;
+    --v-anchor-base: #ff9414;
+    --v-primary-lighten1: #ffa83d;
+    --v-primary-lighten2: #ffbb63;
+    --v-primary-lighten3: #ffcd8a;
+    --v-primary-lighten4: #ffdeb0;
+    --v-primary-lighten5: #ffefd8;
+    --v-primary-darken1: #d97700;
+    --v-primary-darken2: #b36200;
+    --v-primary-darken3: #8c4d00;
+    --v-primary-darken4: #663800;
+    --color-logo: #ff9414;
+}
+
+/* Black page, near-black panels with a thin border, as on the touchscreen. */
+.theme--dark.v-application {
+    background: #000000;
+}
+
+.theme--dark.v-app-bar.v-toolbar.v-sheet,
+.theme--dark.v-navigation-drawer {
+    background-color: #0b0d10 !important;
+}
+
+.theme--dark.v-app-bar.v-toolbar.v-sheet {
+    border-bottom: 1px solid #2c333a;
+}
+
+.theme--dark.v-navigation-drawer {
+    border-right: 1px solid #2c333a;
+}
+
+.theme--dark.v-card,
+.theme--dark.v-list,
+.theme--dark.v-data-table,
+.theme--dark.v-tabs-items,
+.theme--dark.v-tabs > .v-tabs-bar,
+.theme--dark.v-expansion-panels .v-expansion-panel,
+.theme--dark.v-card > .v-toolbar.v-sheet {
+    background-color: #0b0d10;
+}
+
+.theme--dark.v-card.panel {
+    border: 1px solid #2c333a;
+    border-radius: 12px !important;
+    overflow: hidden;
+}
+
+.theme--dark.v-card > .panel-toolbar.v-sheet {
+    border-bottom: 1px solid #2c333a;
+}
+
+.theme--dark.v-data-table > .v-data-table__wrapper > table > tbody > tr:not(:last-child) > td,
+.theme--dark.v-data-table > .v-data-table__wrapper > table > thead > tr > th,
+.theme--dark.v-divider {
+    border-color: #2c333a !important;
+}
+
+.theme--dark.v-data-table > .v-data-table__wrapper > table > tbody > tr:hover:not(.v-data-table__expanded__content) {
+    background: #171b20 !important;
+}
+
+/* VT323 for titles only. Readings and settings keep Mainsail's font, which reads better at small sizes. */
+.panel-toolbar .v-toolbar__title,
+.topbar .v-toolbar__title {
+    font-family: "Khamsin VT323", monospace;
+    font-size: 1.6rem !important;
+    letter-spacing: 1px;
+    line-height: 1;
+}
+
+.panel-toolbar .v-toolbar__title {
+    color: #d0d6db;
+    text-transform: uppercase;
+}
+
+/* Dark text on amber buttons, as on the touchscreen. */
+.v-application .v-btn.primary:not(.v-btn--disabled),
+.v-application .v-btn.primary:not(.v-btn--disabled) .v-icon {
+    color: #231806 !important;
+}

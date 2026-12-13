@@ -114,6 +114,18 @@ It installs the packages it needs and starts the touchscreen at boot with contro
 
 On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead. In that case, turn off **Screen Blanking** in `sudo raspi-config` under **Display Options**.
 
+## Mainsail theme
+
+[mainsail-theme](mainsail-theme) dresses Mainsail to match the touchscreen: black panels with thin borders, the amber highlight, VT323 titles, and the Khamsin logo and browser icon. It replaces Mainsail's Primary Color setting.
+
+In Mainsail, open **Machine**, turn on **Show Hidden Files** in the file manager's settings, create a `.theme` folder in the config root and upload every file from `mainsail-theme` into it. Or, from this folder on the Pi:
+
+```sh
+for file in mainsail-theme/*; do curl -sf -F "file=@$file" -F root=config -F path=.theme http://127.0.0.1:7125/server/files/upload >/dev/null || echo "Upload failed: $file"; done
+```
+
+Reload Mainsail. If the old icon or colors remain, clear the browser cache with Ctrl+Shift+R. To go back to Mainsail's look, delete the `.theme` folder. [Mainsail custom themes](https://docs.mainsail.xyz/features/custom-themes/)
+
 ## Updates
 
 The installer adds Khamsin to the update list in Mainsail and Fluidd. To do only that step:
@@ -150,4 +162,4 @@ Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. Add `
 
 Khamsin is free software under the [GNU General Public License v3.0](LICENSE). It comes with no warranty.
 
-The interface uses [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull, bundled under the [SIL Open Font License 1.1](fonts/OFL.txt). It loads from the `fonts` folder, so it does not need to be installed.
+The interface uses [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull, bundled under the [SIL Open Font License 1.1](fonts/OFL.txt). It loads from the `fonts` folder, so it does not need to be installed. The Mainsail theme carries its own copy.
