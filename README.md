@@ -23,7 +23,11 @@ It finds your oven's heater, asks for your temperature limit, and then:
 - starts Khamsin at boot. If KlipperScreen is enabled, it asks before turning it off.
 - adds Khamsin to the update list in Mainsail and Fluidd.
 
-You can run it again at any time. Your settings are kept. To stop Khamsin from starting at boot, run `./khamsin/install.sh --remove`.
+You can run it again at any time. Your settings are kept.
+
+To remove Khamsin, run `./khamsin/uninstall.sh`. It undoes the changes above and asks before deleting your settings or the app folder. It leaves Klipper, Moonraker, Mainsail and the system packages installed. It refuses to run while the oven is in use.
+
+Shut the Pi down from the **Power** screen before cutting its power, especially after an update. Files that are still being saved can be lost.
 
 To start your own G-code recipes from the touchscreen, list them in `moonraker.local.json`, in the format shown in [the example](bench/moonraker.example.json).
 

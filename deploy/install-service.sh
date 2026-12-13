@@ -135,6 +135,7 @@ UtmpMode=user
 [Install]
 WantedBy=multi-user.target
 UNIT
+sync  # Pulling the plug too soon after this could otherwise leave empty files.
 sudo systemctl daemon-reload
 sudo systemctl enable $name.service
 sudo systemctl restart $name.service

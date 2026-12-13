@@ -2,22 +2,20 @@
 # Install Khamsin on a Raspberry Pi that already runs Klipper and Moonraker. Safe to run again.
 #
 #   ./install.sh [--data FOLDER] [--url URL]
-#   ./install.sh --remove
 #
 #   --data FOLDER   Moonraker's data folder, if it is not ~/printer_data
 #   --url URL       Moonraker's address, if it is not http://127.0.0.1:7125
-#   --remove        Stop Khamsin from starting at boot
+#
+# To remove it, run ./uninstall.sh
 set -eu
 
 cd "$(dirname -- "$0")"
 data="$HOME/printer_data"
 url=http://127.0.0.1:7125
-remove=no
 while [ $# -gt 0 ]; do
     case "$1" in
         --data) data=${2:?Give a folder after --data}; shift 2 ;;
         --url) url=${2:?Give an address after --url}; shift 2 ;;
-        --remove) remove=yes; shift ;;
         -h|--help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;;
         *) echo "Unknown option: $1. Try ./install.sh --help" >&2; exit 2 ;;
     esac
@@ -33,13 +31,6 @@ yes_to() {
 if [ "$(id -u)" = 0 ]; then
     echo "Run this as your normal user, without sudo. It asks for your password when needed." >&2
     exit 1
-fi
-
-if [ "$remove" = yes ]; then
-    sh deploy/install-autostart.sh --remove
-    sh deploy/install-service.sh --remove
-    echo "To remove the rest, delete [include khamsin.cfg] from printer.cfg and [update_manager khamsin] from moonraker.conf."
-    exit 0
 fi
 
 if ! command -v apt-get >/dev/null || ! command -v python3 >/dev/null; then
@@ -88,4 +79,5 @@ else
     updates="Updates were not set up. Once the problem above is fixed, run ./install.sh again."
 fi
 
+sync  # Pulling the plug too soon after this could otherwise leave empty files.
 printf '\nKhamsin is installed. %s\n' "$updates"
