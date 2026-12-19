@@ -2,8 +2,6 @@
 
 Khamsin is a Python/GTK 4 touchscreen for a Klipper-controlled filament drying and annealing oven. It can run a local simulator or connect to Moonraker.
 
-![Simulated drying hold at 800 × 480](preview.png)
-
 ## Install
 
 You need a Raspberry Pi that already runs Klipper, Moonraker and your oven's `[heater_generic]` heater, with a touchscreen connected. Over SSH, copy and paste:
