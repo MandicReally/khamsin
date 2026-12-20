@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 APP = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(APP))
+sys.path.insert(0, str(APP / "app"))
 
 from moonraker import ACTIVE_JOBS, MANUAL_OBJECT, REQUEST_ERRORS, MoonrakerClient, Settings, mapping
 

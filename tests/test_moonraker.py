@@ -131,7 +131,7 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.enterContext(patch.dict("os.environ", {"MOONRAKER_API_KEY": "testing-key"}))
         self.enterContext(patch("moonraker.POLL_INTERVAL", 0.04))
-        file = Path(__file__).with_name("bench") / "moonraker.example.json"
+        file = Path(__file__).resolve().parent.parent / "klipper" / "bench" / "moonraker.example.json"
         config = Settings.load(file)
         self.settings = Settings(f"http://127.0.0.1:{self.server.server_port}",
                                  config.chamber_object, config.status_object, config.profiles)

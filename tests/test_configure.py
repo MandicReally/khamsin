@@ -1,13 +1,10 @@
 import io
 import os
-import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
-
-sys.path.insert(0, str(Path(__file__).with_name("deploy")))
 
 import configure
 from configure import Setup, SetupError

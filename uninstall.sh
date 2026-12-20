@@ -52,7 +52,7 @@ PLAN
     # First, because it stops here if the oven is running or Klipper needs these files.
     step "Removing Khamsin from Klipper and Moonraker"
     python3 deploy/unconfigure.py --data "$data" --url "$url" $forget
-    python3 mainsail_theme.py off --url "$url" >/dev/null \
+    python3 app/mainsail_theme.py off --url "$url" >/dev/null \
         || echo "The Mainsail theme was not removed. Delete Khamsin's files from the .theme folder in Mainsail."
 
     step "Removing the touchscreen"

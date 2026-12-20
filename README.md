@@ -36,7 +36,7 @@ Khamsin works with any board Klipper supports. It never uses pins itself: the to
 
 Every other temperature Klipper reports, such as a `[temperature_sensor]` in the load, is found by itself. See [Temperatures](#temperatures).
 
-To start your own G-code recipes from the touchscreen, list them in `moonraker.local.json`, in the format shown in [the example](bench/moonraker.example.json).
+To start your own G-code recipes from the touchscreen, list them in `moonraker.local.json`, in the format shown in [the example](klipper/bench/moonraker.example.json).
 
 The sections below cover doing each part by hand.
 
@@ -54,12 +54,12 @@ With no arguments, the app uses the simulator. Choose a profile and tap **Start*
 
 ## Test through Moonraker with the heater output disabled
 
-1. Clone or update this repository on the Pi. In the Klipper configuration folder, add [oven-ui-status.cfg](bench/oven-ui-status.cfg) and [oven-status.cfg](klipper/oven-status.cfg), and include both from `printer.cfg`. They add a Pi temperature sensor and status macros. If you already have an `OVEN_STATUS` macro, use the [status contract](#klipper-status-contract) to adapt the fixture. The test uses an existing, working Klipper setup with `[virtual_sdcard]` and `[pause_resume]`.
-2. Save and restart Klipper. Upload [oven-ui-bench.gcode](bench/oven-ui-bench.gcode) to the top level of Mainsail's G-code files. This job publishes phases and uses short waits. It issues zero heater or movement commands. Keep the heater output disabled for commissioning and check that the oven's `CANCEL_PRINT` clears heater targets and handles fan cooldown.
+1. Clone or update this repository on the Pi. In the Klipper configuration folder, add [oven-ui-status.cfg](klipper/bench/oven-ui-status.cfg) and [oven-status.cfg](klipper/oven-status.cfg), and include both from `printer.cfg`. They add a Pi temperature sensor and status macros. If you already have an `OVEN_STATUS` macro, use the [status contract](#klipper-status-contract) to adapt the fixture. The test uses an existing, working Klipper setup with `[virtual_sdcard]` and `[pause_resume]`.
+2. Save and restart Klipper. Upload [oven-ui-bench.gcode](klipper/bench/oven-ui-bench.gcode) to the top level of Mainsail's G-code files. This job publishes phases and uses short waits. It issues zero heater or movement commands. Keep the heater output disabled for commissioning and check that the oven's `CANCEL_PRINT` clears heater targets and handles fan cooldown.
 3. From the repository directory on the Pi, use the bench settings and open the touchscreen. The fixture labels the sensor **Pi temperature**. If your Moonraker instance requires authentication, set `MOONRAKER_API_KEY` in your local environment before launching. [Moonraker authentication](https://moonraker.readthedocs.io/en/latest/external_api/authorization/)
 
    ```sh
-   /usr/bin/python3 oven_ui.py --moonraker bench/moonraker.example.json --enable-controls
+   /usr/bin/python3 oven_ui.py --moonraker klipper/bench/moonraker.example.json --enable-controls
    ```
 
 4. Tap **Start** to run the bench job. Check Heating, Holding with a 30-second countdown, Cooling and Complete. Repeat and tap **Stop** during the hold. Confirm the job cancels in Mainsail and the target stays cleared. Start the same file in Mainsail, then close and reopen the app during the hold to check that the recipe and remaining time recover.
@@ -144,14 +144,14 @@ On a Pi that boots to the desktop, use `sh deploy/install-autostart.sh` instead.
 Khamsin can dress Mainsail to match the touchscreen: black panels with thin borders, the amber highlight, VT323 titles, and the Khamsin logo and browser icon. It is off until you turn it on. On the touchscreen, open **☰**, **Display** and turn on **Mainsail theme**. Without the touchscreen, run this from the repository folder on the Pi:
 
 ```sh
-python3 mainsail_theme.py on
+python3 app/mainsail_theme.py on
 ```
 
 Use `off` to remove it, or `status` to check. The uninstaller also removes it. Then reload Mainsail. If the old look remains, clear the browser cache with Ctrl+Shift+R.
 
 Mainsail's theme menu has no effect while this is on, because Mainsail lets a custom theme take the place of the chosen one. Turn it off to use the menu again. [Mainsail custom themes](https://docs.mainsail.xyz/features/custom-themes/)
 
-The files in [mainsail-theme](mainsail-theme) go into the `.theme` folder in Klipper's config folder, with `khamsin.json` listing what was added. Turning it off removes only those files. If you edit one of them in Mainsail, it is left in place. If Mainsail already has a custom theme of your own, Khamsin refuses to replace it. While it is on, the touchscreen app brings the files up to date each time it starts, so updates reach Mainsail.
+The files in [mainsail-theme](app/mainsail-theme) go into the `.theme` folder in Klipper's config folder, with `khamsin.json` listing what was added. Turning it off removes only those files. If you edit one of them in Mainsail, it is left in place. If Mainsail already has a custom theme of your own, Khamsin refuses to replace it. While it is on, the touchscreen app brings the files up to date each time it starts, so updates reach Mainsail.
 
 ## Updates
 
@@ -183,10 +183,10 @@ The reference display is the 800 × 480 landscape PiTFT43. The app uses GTK's lo
 
 Press **Esc** to leave fullscreen, or to exit from the windowed dashboard. `--scene` skips the boot screen. Add `--hide-cursor` to check the touch-only view. On Windows, install GTK 4 and Python GObject in an MSYS2 UCRT64 environment and run `python oven_ui.py --windowed` there. [GTK on Windows](https://www.gtk.org/docs/installations/windows/)
 
-`oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py` and plays the boot screen, `splash.py` draws the boot animation from `logo/khamsin-logo.svg`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `mainsail_theme.py` turns the Mainsail theme on and off, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
+The code is in the `app` folder, and `oven_ui.py` at the top level starts it. In `app`, `oven_ui.py` builds the home, profile and manual heat screens, `menu_ui.py` builds the rest, `widgets.py` holds shared GTK helpers, `readout.py` draws the segment temperature and hold bar from the geometry in `segments.py` and plays the boot screen, `splash.py` draws the boot animation from `logo/khamsin-logo.svg`, `manual_entry.py` handles the manual heat keypad, `display.py` controls rotation and brightness, `network.py` handles Wi-Fi, `preferences.py` saves choices, `alerts.py` decides when to notify, `appearance.py` holds the styles and colors, `fonts/` holds the bundled font, `style.css` defines the display styles, `mainsail_theme.py` turns the Mainsail theme on and off, `simulation.py` supplies simulated readings and `moonraker.py` handles live status and commands. The tests are in `tests`. Run `python -m unittest -v` to exercise the integration against a local Moonraker HTTP fixture.
 
 ## License
 
 Khamsin is free software under the [GNU General Public License v3.0](LICENSE). It comes with no warranty.
 
-The interface uses [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull, bundled under the [SIL Open Font License 1.1](fonts/OFL.txt). It loads from the `fonts` folder, so it does not need to be installed. The Mainsail theme carries its own copy.
+The interface uses [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull, bundled under the [SIL Open Font License 1.1](app/fonts/OFL.txt). It loads from the `app/fonts` folder, so it does not need to be installed. The Mainsail theme carries its own copy.
