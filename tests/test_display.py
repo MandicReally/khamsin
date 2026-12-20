@@ -45,8 +45,24 @@ class DisplayTests(unittest.TestCase):
         with self.assertRaises(display.DisplayError):
             display.parse_output("")
 
+    def test_reads_the_screen_size_as_turned(self):
+        self.assertEqual(display.parse_size(XRANDR), (800, 480))
+        self.assertEqual(display.parse_size(XRANDR.replace("current 800 x 480", "current 480 x 800")), (480, 800))
+        with self.assertRaises(display.DisplayError):
+            display.parse_size("")
+
+    def test_every_rotation_turns_touch_with_the_picture(self):
+        # A touch at the panel's own corners must land on the matching corner of the turned picture.
+        corners = {"normal": ((0, 0), (0, 0)), "right": ((0, 0), (0, 1)), "inverted": ((0, 0), (1, 1)),
+                   "left": ((0, 0), (1, 0))}
+        for rotation, (panel, screen) in corners.items():
+            m = [float(value) for value in display.MATRICES[rotation].split()]
+            x, y = panel
+            self.assertEqual((m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5]), screen, rotation)
+        self.assertEqual(display.ROTATIONS, ("normal", "right", "inverted", "left"))
+
     def test_rotates_picture_and_only_the_touchscreen(self):
-        display.rotate(True)
+        display.rotate("inverted")
         self.assertEqual(self.commands, [
             ("xrandr", "--output", "DSI-1", "--rotate", "inverted"),
             ("xinput", "set-prop", "6", display.MATRIX_PROPERTY, "-1", "0", "1", "0", "-1", "1", "0", "0", "1"),
@@ -55,13 +71,13 @@ class DisplayTests(unittest.TestCase):
     def test_failed_touch_change_restores_the_picture(self):
         self.fail_on = "xinput"
         with self.assertRaises(display.DisplayError):
-            display.rotate(True)
+            display.rotate("left")
         self.assertEqual(self.commands[2], ("xrandr", "--output", "DSI-1", "--rotate", "normal"))
 
     def test_leaves_picture_alone_without_a_touchscreen(self):
         self.xinput = ""
         with self.assertRaises(display.DisplayError):
-            display.rotate(True)
+            display.rotate("right")
         self.assertFalse(self.commands)
 
 

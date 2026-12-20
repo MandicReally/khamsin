@@ -154,7 +154,7 @@ Tap **☰** on the home screen.
 | Screen | What's there |
 |---|---|
 | Wi-Fi | Join or change networks. Hidden networks and company logins aren't supported. |
-| Display | Rotate 180°, brightness, dimming, colors, interface style and the Mainsail theme |
+| Display | Rotation (0°, 90°, 180° or 270°, for a screen mounted sideways or upside down), brightness, dimming, colors, interface style and the Mainsail theme |
 | Preferences | °C or °F, 12-hour or 24-hour clock, screen lock, hold presets and temperatures |
 | Oven status | Door, fans and temperatures |
 | Alerts | Fill the screen when a run finishes or the oven has cooled |

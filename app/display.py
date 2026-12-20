@@ -6,11 +6,16 @@ import subprocess
 from pathlib import Path
 
 MATRIX_PROPERTY = "Coordinate Transformation Matrix"
+# xrandr's names, in clockwise order, with the touch matrix that keeps touches under the finger.
 MATRICES = {
     "normal": "1 0 0 0 1 0 0 0 1",
+    "right": "0 1 0 -1 0 1 0 0 1",
     "inverted": "-1 0 1 0 -1 1 0 0 1",
+    "left": "0 -1 1 1 0 0 0 0 1",
 }
+ROTATIONS = tuple(MATRICES)
 OUTPUT = re.compile(r"^(\S+) connected (?:primary )?\d+x\d+\+\d+\+\d+ (?:(normal|left|inverted|right) )?\(", re.M)
+SCREEN = re.compile(r"\bcurrent (\d+) x (\d+)")
 DEVICE = re.compile(r"\bid=(\d+)\s+\[(\w+)")
 
 
@@ -49,11 +54,23 @@ def run(*command):
     return done.stdout
 
 
-def is_rotated():
-    return parse_output(run("xrandr"))[1] == "inverted"
+def parse_size(text):
+    found = SCREEN.search(text)
+    if not found:
+        raise DisplayError("The screen size is unknown.")
+    return int(found[1]), int(found[2])
 
 
-def rotate(inverted):
+def rotation():
+    return parse_output(run("xrandr"))[1]
+
+
+def screen_size():
+    """Width and height of the screen as it is turned now."""
+    return parse_size(run("xrandr"))
+
+
+def rotate(rotation):
     """Turn the picture and touch together, restoring both if either one fails."""
     output, before = parse_output(run("xrandr"))
     touchscreens = parse_touchscreens(run("xinput", "list", "--long"))
@@ -66,7 +83,7 @@ def rotate(inverted):
             run("xinput", "set-prop", device, MATRIX_PROPERTY, *MATRICES[rotation].split())
 
     try:
-        apply("inverted" if inverted else "normal")
+        apply(rotation)
     except DisplayError:
         if before in MATRICES:
             try:

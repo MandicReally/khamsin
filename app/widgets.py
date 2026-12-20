@@ -22,6 +22,18 @@ def box(*, vertical=False, spacing=0, style=None):
     return widget
 
 
+def stack(widget, stacked):
+    """Lay a row's parts one above the other, or side by side again."""
+    widget.set_orientation(Gtk.Orientation.VERTICAL if stacked else Gtk.Orientation.HORIZONTAL)
+
+
+def children(container):
+    child = container.get_first_child()
+    while child is not None:
+        yield child
+        child = child.get_next_sibling()
+
+
 def label(text="", style=None):
     widget = Gtk.Label(label=text, xalign=0)
     if style:

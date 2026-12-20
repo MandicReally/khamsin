@@ -9,7 +9,7 @@ from appearance import COLORS, STYLES
 from manual_entry import PRESETS
 
 CHOICES = {
-    "rotate_180": (None, False, True),
+    "rotation": (None, "normal", "right", "inverted", "left"),
     "dim_minutes": (0, 5, 10, 30),
     "style": tuple(STYLES),
     "temperature_color": tuple(COLORS),
@@ -27,7 +27,7 @@ MOST_TOP_SENSORS = 4
 
 @dataclass(frozen=True)
 class Preferences:
-    rotate_180: bool | None = None  # None leaves the display as the system set it.
+    rotation: str | None = None  # An xrandr rotation, or None to leave the display as the system set it.
     brightness: int | None = None  # Percent, or None to leave it alone.
     dim_minutes: int = 10
     style: str = "Digital"
@@ -83,6 +83,9 @@ def load():
         return Preferences()
     names = [field.name for field in fields(Preferences)]
     chosen = {name: saved[name] for name in names if name in saved and valid(name, saved[name])}
+    if "rotation" not in saved and type(saved.get("rotate_180")) is bool:
+        # Versions before portrait support saved only whether the screen was upside down.
+        chosen["rotation"] = "inverted" if saved["rotate_180"] else "normal"
     for name in ("hold_presets", "top_sensors"):
         if name in chosen:
             chosen[name] = tuple(chosen[name])

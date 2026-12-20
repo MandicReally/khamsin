@@ -30,7 +30,7 @@ from oven_state import clock_time, degrees, duration, in_unit
 from readout import BootScreen, HoldBar, SegmentReadout
 from segments import bar_weights
 from simulation import SCENES, OvenSimulation
-from widgets import Background, box, button, label, mark_selected, on_hold, scroller
+from widgets import Background, box, button, label, mark_selected, on_hold, scroller, stack
 
 DIM_PERCENT = 5
 LOWEST_BRIGHTNESS = 10  # The slider goes no lower, so anything below this is a dimmed screen.
@@ -67,7 +67,9 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.last_touch = self.bright_since = monotonic()
         self.locked = False
         self.dimmed = False
+        self.windowed = options.windowed
         self.set_default_size(*options.size)
+        size = self.fit_screen() or options.size
         self.live = options.moonraker is not None
         if self.live:
             self.oven = MoonrakerOven(options.moonraker, options.enable_controls)
@@ -75,6 +77,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.oven = OvenSimulation()
             self.oven.load_scene(options.scene or "idle")
         self.layout = None
+        self.portrait = None
+        self.layout_changes = []
         self.previous_state = None
 
         self.root = box(vertical=True, style="screen")
@@ -93,7 +97,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.pages.add_named(self.make_manual_heat(), "heat")
         self.add_menu_pages()
         self.root.append(self.pages)
-        self.set_layout(*options.size)
+        self.set_layout(*size)
         self.theme_provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
             self.get_display(), self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -117,6 +121,22 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.set_cursor_from_name("none")
         if not options.windowed:
             self.fullscreen()
+
+    def fit_screen(self):
+        """Size the window to the screen. Without a window manager, nothing else does it after a rotation."""
+        if self.windowed:
+            return None
+        try:
+            size = display.screen_size()
+        except display.DisplayError:
+            return None
+        self.set_default_size(*size)
+        return size
+
+    def when_portrait(self, change):
+        """Call change(portrait) now, and again whenever the screen turns between portrait and landscape."""
+        self.layout_changes.append(change)
+        change(bool(self.portrait))
 
     def end_boot(self):
         if self.boot:
@@ -168,6 +188,8 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         dashboard.append(self.make_chamber())
         dashboard.append(self.make_job())
 
+        self.pick_row = box(style="actions")
+        dashboard.append(self.pick_row)
         actions = box(style="actions")
         self.pick = button("", self.show_profiles, "action")
         self.pick.add_css_class("pick")
@@ -195,6 +217,20 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         actions.append(self.start)
         actions.append(self.stop)
         dashboard.append(actions)
+
+        def place_pick(portrait):
+            target = self.pick_row if portrait else actions
+            if self.pick.get_parent() is not target:
+                self.pick.get_parent().remove(self.pick)
+                if portrait:
+                    self.pick_row.append(self.pick)
+                else:
+                    actions.insert_child_after(self.pick, self.unlock)
+            self.pick_row.set_visible(portrait and not self.locked)
+            for widget in (self.start, self.stop):
+                widget.set_hexpand(portrait)
+
+        self.when_portrait(place_pick)
         return dashboard
 
     def make_chamber(self):
@@ -220,7 +256,6 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.heater_reading.set_halign(Gtk.Align.END)
         side.append(self.heater_reading)
         spacer = box()
-        spacer.set_vexpand(True)
         side.append(spacer)
         content = box(vertical=True)
         content.set_valign(Gtk.Align.CENTER)
@@ -234,6 +269,18 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.target_button.set_child(content)
         side.append(self.target_button)
         self.chamber.append(side)
+
+        def arrange(portrait):
+            stack(self.chamber, portrait)
+            stack(side, not portrait)
+            side.set_halign(Gtk.Align.FILL if portrait else Gtk.Align.END)
+            side.set_valign(Gtk.Align.END if portrait else Gtk.Align.FILL)
+            spacer.set_hexpand(portrait)
+            spacer.set_vexpand(not portrait)
+            for widget in (heading, self.heater_reading):
+                widget.set_valign(Gtk.Align.CENTER if portrait else Gtk.Align.FILL)
+
+        self.when_portrait(arrange)
         return self.chamber
 
     def make_job(self):
@@ -256,6 +303,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.phase.set_valign(Gtk.Align.BASELINE)
         heading.append(self.phase)
         job.append(heading)
+        self.when_portrait(lambda portrait: stack(heading, portrait))
 
         bar = Gtk.Overlay()
         self.bar = HoldBar()
@@ -294,6 +342,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             name.set_ellipsize(Pango.EllipsizeMode.END)
             row.append(name)
             summary = label(profile_summary(profile), "summary")
+            summary.set_ellipsize(Pango.EllipsizeMode.END)
             row.append(summary)
             self.choice_summaries.append((profile, summary))
             choice = button("", lambda _, profile=profile: self.select_profile(profile), "choice")
@@ -347,6 +396,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             keypad.attach(widget, index % 3, index // 3, 1, 1)
         body.append(keypad)
         page.append(body)
+        self.when_portrait(lambda portrait: stack(body, portrait))
         self.heat_action = button("", self.start_manual_heat, "start")
         self.heat_action.add_css_class("action")
         page.append(self.heat_action)
@@ -463,6 +513,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             widget.set_visible(locked)
         for widget in (self.pick, self.start, self.fault_actions):
             widget.set_visible(not locked)
+        self.pick_row.set_visible(bool(self.portrait) and not locked)
         self.menu.set_sensitive(not locked)
         self.previous_state = None  # Redraw the rest on the next refresh.
         if locked and self.pages.get_visible_child_name() not in {"dashboard", "fault", "notice"}:
@@ -582,6 +633,11 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
             self.root.remove_css_class(self.layout)
         self.layout = layout
         self.root.add_css_class(layout)
+        portrait = layout == "portrait"
+        if portrait != self.portrait:
+            self.portrait = portrait
+            for change in self.layout_changes:
+                change(portrait)
 
     def refresh(self):
         if self.get_width():
@@ -759,7 +815,7 @@ class OvenApp(Gtk.Application):
 
     @staticmethod
     def prepare_display():
-        rotation = preferences.load().rotate_180
+        rotation = preferences.load().rotation
         steps = [display.keep_awake]
         if rotation is not None:
             steps.append(lambda: display.rotate(rotation))

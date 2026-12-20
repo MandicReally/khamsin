@@ -19,7 +19,7 @@ from appearance import COLORS, STYLES
 from manual_entry import PRESETS
 from oven_state import degrees
 from readout import Headline
-from widgets import box, button, clear, label, mark_selected, scroller, wrapped
+from widgets import box, button, children, clear, label, mark_selected, scroller, stack, wrapped
 
 SHORTEST_PASSWORD = 8
 LONGEST_PASSWORD = 64
@@ -42,6 +42,9 @@ POWER = {
     "reboot": ("Reboot the Pi", "The oven is offline for about a minute."),
     "shutdown": ("Shut down the Pi", "Cut and restore power to start it again."),
 }
+# xrandr's rotations, named by how far the picture turns clockwise.
+TURNS = {"normal": "0°", "right": "90°", "inverted": "180°", "left": "270°"}
+ROTATION_NOTE = "Turns the picture and touch together"
 HOT = 50
 MAINSAIL_NOTE = "Khamsin's colors and logo in Mainsail. While on, its theme menu has no effect."
 
@@ -284,7 +287,11 @@ class MenuPages:
 
     # Display
 
-    def setting_row(self, title, note, control):
+    def setting_row(self, title, note, control, follow=True):
+        """A setting's name and note beside its control, or above it on a tall screen.
+
+        Rows that are rebuilt later pass follow=False, and their container rearranges them instead.
+        """
         row = box(spacing=16, style="card")
         row.add_css_class("setting-row")
         names = box(vertical=True, spacing=1)
@@ -295,7 +302,12 @@ class MenuPages:
         names.append(text)
         row.append(names)
         control.set_valign(Gtk.Align.CENTER)
+        control.set_halign(Gtk.Align.START)
         row.append(control)
+        if follow:
+            self.when_portrait(lambda portrait: stack(row, portrait))
+        else:
+            stack(row, bool(self.portrait))
         return row, text
 
     def cycle(self, name, text):
@@ -316,10 +328,13 @@ class MenuPages:
         colors = button("Colors", lambda _: self.show_page("colors"), "back")
         page.append(self.title_row("Display", action=colors))
         rows = box(vertical=True, spacing=8)
-        self.rotation = Gtk.Switch()
-        self.rotation.connect("notify::active", self.on_rotate)
-        self.setting_rotation = False
-        row, self.rotation_note = self.setting_row("Rotate 180°", "", self.rotation)
+        turns = box(spacing=8)
+        self.turns = {}
+        for rotation, text in TURNS.items():
+            turn = button(text, lambda _, rotation=rotation: self.choose_rotation(rotation), "turn")
+            turns.append(turn)
+            self.turns[rotation] = turn
+        row, self.rotation_note = self.setting_row("Rotation", "", turns)
         rows.append(row)
 
         self.brightness = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
@@ -378,6 +393,7 @@ class MenuPages:
         self.sensor_rows = box(vertical=True, spacing=8)
         self.sensor_rows.shown_keys = None
         rows.append(self.sensor_rows)
+        self.when_portrait(lambda portrait: [stack(row, portrait) for row in children(self.sensor_rows)])
         page.append(scroller(rows))
         self.cycles.append(self.mark_sensors)
         return page
@@ -402,7 +418,7 @@ class MenuPages:
                 top = button("Top bar", lambda _, key=sensor.key: self.toggle_top(key), "cycle")
                 controls.append(main)
                 controls.append(top)
-                row, note = self.setting_row(sensor.name, "", controls)
+                row, note = self.setting_row(sensor.name, "", controls, follow=False)
                 row.get_first_child().get_first_child().set_ellipsize(Pango.EllipsizeMode.END)
                 self.sensor_rows.append(row)
                 self.sensor_widgets[sensor.key] = main, top, note
@@ -518,11 +534,10 @@ class MenuPages:
 
     def open_display(self):
         try:
-            self.set_rotation(display.is_rotated())
-            self.rotation.set_sensitive(True)
-            self.rotation_note.set_label("Turns the picture and touch together")
+            self.show_rotation(display.rotation())
+            self.rotation_note.set_label(ROTATION_NOTE)
         except display.DisplayError as error:
-            self.rotation.set_sensitive(False)
+            self.show_rotation(None)
             self.rotation_note.set_label(str(error))
         problem = self.backlight.problem
         try:
@@ -539,24 +554,22 @@ class MenuPages:
         self.check_mainsail_theme()
         self.show_page("display")
 
-    def set_rotation(self, active):
-        self.setting_rotation = True
-        self.rotation.set_active(active)
-        self.setting_rotation = False
+    def show_rotation(self, current):
+        """Mark the current rotation, or turn the buttons off when it can't be read or changed."""
+        for rotation, turn in self.turns.items():
+            mark_selected(turn, rotation == current)
+            turn.set_sensitive(current is not None)
 
-    def on_rotate(self, switch, _):
-        if self.setting_rotation:
-            return
-        wanted = switch.get_active()
+    def choose_rotation(self, rotation):
         try:
-            display.rotate(wanted)
+            display.rotate(rotation)
         except display.DisplayError as error:
-            self.set_rotation(not wanted)
             self.rotation_note.set_label(str(error))
             return
-        saved = self.set_preference(rotate_180=wanted)
-        self.rotation_note.set_label("Turns the picture and touch together" if saved
-                                     else "Rotated, but the choice could not be saved")
+        self.fit_screen()
+        self.show_rotation(rotation)
+        saved = self.set_preference(rotation=rotation)
+        self.rotation_note.set_label(ROTATION_NOTE if saved else "Rotated, but the choice could not be saved")
 
     def on_brightness(self, scale):
         if self.setting_brightness:
@@ -595,6 +608,7 @@ class MenuPages:
         page.append(note)
         rows = box(vertical=True, spacing=8)
         page.append(scroller(rows))
+        self.when_portrait(lambda portrait: [stack(row, portrait) for row in children(rows)])
         return page, note, rows
 
     def make_status(self):
@@ -636,10 +650,12 @@ class MenuPages:
             row.add_css_class("setting-row")
             title = label(name, "setting")
             title.set_hexpand(True)
+            title.set_ellipsize(Pango.EllipsizeMode.END)
             row.append(title)
             value = label(text, "row-value")
             value.set_ellipsize(Pango.EllipsizeMode.END)
             row.append(value)
+            stack(row, bool(self.portrait))
             container.append(row)
             shown.append((name, value))
         container.shown_rows = shown
@@ -814,6 +830,7 @@ class MenuPages:
         details.append(self.notice_caption)
         details.append(self.notice_temperature)
         self.notice_panel.append(details)
+        self.when_portrait(lambda portrait: stack(details, portrait))
         page.append(self.notice_panel)
         page.append(button("OK", lambda _: self.show_page("dashboard"), "action"))
         return page

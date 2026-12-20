@@ -13,7 +13,7 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0
 python3 oven_ui.py --windowed --size 800 480
 ```
 
-Add `--scene hold` to open one state, or change `--size` to check another screen. `--help` lists the options.
+Add `--scene hold` to open one state, or change `--size` to check another screen. `--size 480 800` shows the portrait layout. `--help` lists the options.
 
 ## Test with a real Klipper, without heat
 
