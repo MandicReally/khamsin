@@ -17,7 +17,7 @@ What Khamsin expects in your Klipper config files:
 |---|---|---|
 | `[heater_generic your_name]` | Always | Your oven's heater, with any name. `extruder` and `heater_bed` won't work. |
 | `[virtual_sdcard]` and `[pause_resume]` | Always | Already included in `mainsail.cfg` and `fluidd.cfg`. |
-| `[gcode_button door]` | With a door switch | It has to be named `door`. |
+| `[gcode_button door]` | With a door switch | It has to be named `door`. Your config also has to [cut the heat when it opens](docs/user-guide.md#door-switch). |
 
 **Test your heater through the web interface before using Khamsin.** This will eliminate questions about whether an issue is related to Khamsin, your hardware or your Klipper configuration.
 
