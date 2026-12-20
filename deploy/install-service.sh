@@ -108,6 +108,7 @@ RULE
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=backlight --action=add
 
+# Based on KlipperScreen's service file: https://github.com/KlipperScreen/KlipperScreen (AGPL-3.0)
 sudo tee "$unit" >/dev/null <<UNIT
 [Unit]
 Description=Khamsin filament oven touchscreen
