@@ -58,7 +58,7 @@ esac
 arguments="--hide-cursor"
 if [ "$mode" != simulator ]; then
     if [ ! -f "$app/moonraker.local.json" ]; then
-        echo "Create moonraker.local.json first, or use --simulator. See the README." >&2
+        echo "Khamsin is not set up yet. Run ./install.sh first, or use --simulator." >&2
         exit 1
     fi
     arguments="--moonraker $app/moonraker.local.json $arguments"

@@ -32,7 +32,7 @@ case "$repo" in
 esac
 
 if [ ! -f "$repo/moonraker.local.json" ]; then
-    echo "Create $repo/moonraker.local.json first. See README.md." >&2
+    echo "Khamsin is not set up yet. Run ./install.sh first." >&2
     exit 1
 fi
 
