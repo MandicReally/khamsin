@@ -27,6 +27,7 @@ MANUAL_FIELDS = ["min_target", "max_target", "max_seconds", "target", "seconds"]
 DETAIL_KINDS = ("heater_generic", "gcode_button", "heater_fan", "fan_generic", "temperature_fan",
                 "temperature_sensor")
 TEMPERATURE_KINDS = ("heater_generic", "temperature_sensor", "temperature_fan", "extruder", "heater_bed")
+HEATER_KINDS = ("heater_generic", "extruder", "heater_bed")
 LIST_EVERY = 60  # Seconds between checks for sensors added to Klipper.
 REQUEST_ERRORS = (OSError, ValueError, HTTPException)
 
@@ -109,7 +110,7 @@ class MoonrakerClient:
         self.api_key = os.environ.get("MOONRAKER_API_KEY")
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
         self.sensor_names = ()
-        self.listed_at = None
+        self.listed_at = 0
 
     def request(self, path, body=None, *, method=None, timeout=2):
         headers = {"Accept": "application/json"}
@@ -142,9 +143,12 @@ class MoonrakerClient:
         return message.strip() if isinstance(message, str) else ""
 
     def list_sensors(self):
-        """Learn which temperatures Klipper has. A failed check keeps the last list."""
+        """Learn which temperatures Klipper has. A failed check keeps the last list.
+
+        Klipper has none to list while it starts, so an empty list is checked again on the next poll.
+        """
         now = monotonic()
-        if self.listed_at is not None and now - self.listed_at < LIST_EVERY:
+        if self.sensor_names and now - self.listed_at < LIST_EVERY:
             return
         self.listed_at = now
         try:
@@ -183,11 +187,11 @@ class MoonrakerClient:
 
     def heat(self, target, minutes, sensor=""):
         """Start manual heat. With a sensor, the hold timer waits for that sensor instead of the heater's."""
-        self.check_idle()
+        status = self.check_idle()
         script = f"OVEN_MANUAL_HEAT TARGET={int(target)} SECONDS={int(minutes) * 60}"
         if sensor and sensor != self.settings.chamber_object:
-            if sensor not in self.sensor_names or '"' in sensor:
-                raise Unavailable("Waiting", "The hold sensor is missing. Check Settings.")
+            if '"' in sensor or number(mapping(status.get(sensor)).get("temperature")) is None:
+                raise Unavailable("Waiting", "Hold sensor missing. Check Preferences.")
             script += f' SENSOR="{sensor}"'
         self.command("/printer/gcode/script", {"script": script})
 
@@ -205,9 +209,19 @@ class MoonrakerClient:
         if (state not in IDLE_JOBS
                 or number(chamber.get("temperature")) is None or (target is not None and target > 0)):
             raise Unavailable("Waiting", "Oven state changed before Start. Check the current status.")
+        return status
 
     def stop(self):
-        self.command("/printer/print/cancel")
+        """End any run and turn the oven heater off, even if the run could not be cancelled."""
+        try:
+            self.command("/printer/print/cancel")
+        finally:
+            # Klipper's own CANCEL_PRINT leaves heaters on. TURN_OFF_HEATERS would also clear any
+            # other heater that the oven's cancel macro had just set, such as one that runs a fan.
+            words = self.settings.chamber_object.split()
+            if words[0] in HEATER_KINDS:
+                self.command("/printer/gcode/script",
+                             {"script": f"SET_HEATER_TEMPERATURE HEATER={words[-1]} TARGET=0"})
 
     def recover(self, how):
         if how == "restart":
@@ -458,7 +472,7 @@ class MoonrakerOven:
                 if target is not None and target > 0:
                     # Set from Mainsail or a macro, such as PID tuning. Normal, but it blocks Start.
                     phase = "Heater on"
-                    detail = ("Set outside Khamsin. Clear it to start a run." if self.enable_controls
+                    detail = ("Set outside Khamsin. Tap Stop to turn it off." if self.enable_controls
                               else "Set outside Khamsin")
             elif state == "error":
                 phase, detail = "Fault", "Klipper reported a job error. See Mainsail."
@@ -468,10 +482,10 @@ class MoonrakerOven:
             else:
                 detail = "Waiting for Klipper job status."
 
-        can_stop = self.enable_controls and active
+        can_stop = self.enable_controls and (active or phase == "Heater on")
         can_resume = self.enable_controls and state == "paused"
         if temperature is None:
-            # An active job can still be cancelled when the sensor reading is missing.
+            # Stop still works when the sensor reading is missing.
             return Dashboard(Reading("Sensor missing", self.current.reading.temperature),
                              profile, can_stop=can_stop, fault=fault, recovery=recovery,
                              stale=self.current.reading.temperature is not None,

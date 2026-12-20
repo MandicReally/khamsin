@@ -44,6 +44,11 @@ class Preferences:
     top_sensors: tuple[str, ...] = ()  # Klipper objects shown in the top bar.
     hold_from_main: bool = False  # Start manual heat's hold timer from the big number's sensor.
 
+    @property
+    def hold_sensor(self):
+        """The sensor chosen to start the hold timer, even while it is missing, or "" for the heater's."""
+        return self.main_sensor if self.hold_from_main else ""
+
 
 def valid(name, value):
     if name == "brightness":

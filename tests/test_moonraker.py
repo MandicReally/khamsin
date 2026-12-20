@@ -2,6 +2,7 @@ import json
 import threading
 import time
 import unittest
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -14,6 +15,7 @@ CHAMBER = "temperature_sensor oven_ui_host"
 STATUS = "gcode_macro OVEN_STATUS"
 FILENAME = "oven-ui-bench.gcode"
 MANUAL = "gcode_macro OVEN_MANUAL_HEAT"
+HEATER_OFF = ("script", "SET_HEATER_TEMPERATURE HEATER=chamber TARGET=0")
 LIMITS = {"min_target": 30, "max_target": 230, "max_seconds": 86400}
 
 
@@ -24,6 +26,10 @@ class FakeMoonraker(BaseHTTPRequestHandler):
         elif self.path == "/printer/info":
             self.reply({"state_message": self.server.message, "software_version": "v0.13"})
         elif self.path == "/printer/objects/list":
+            if self.server.unlisted:
+                self.server.unlisted -= 1
+                self.send_error(503)
+                return
             self.reply({"objects": ["gcode", "toolhead", *self.server.status]})
         else:
             self.send_error(404)
@@ -51,7 +57,13 @@ class FakeMoonraker(BaseHTTPRequestHandler):
             self.reply("ok")
         elif path.path == "/printer/print/cancel":
             self.server.commands.append(("stop",))
+            if self.server.cancel_fails:
+                self.send_error(500)
+                return
+            # Like Klipper's own CANCEL_PRINT, this leaves the heater alone.
+            heater = self.server.status[self.server.heater]
             self.server.idle(state="cancelled")
+            self.server.status[self.server.heater] = heater
             self.reply("ok")
         elif path.path == "/printer/print/resume":
             self.server.commands.append(("resume",))
@@ -65,6 +77,10 @@ class FakeMoonraker(BaseHTTPRequestHandler):
             self.server.commands.append(("script", script))
             if self.server.refusal:
                 self.reply_error(self.server.refusal)
+                return
+            if script.startswith("SET_HEATER_TEMPERATURE"):
+                self.server.status[self.server.heater]["target"] = 0
+                self.reply("ok")
                 return
             if "SDCARD_RESET_FILE" in script:
                 self.server.idle()
@@ -100,6 +116,9 @@ class TestServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), FakeMoonraker)
         self.klipper = "ready"
         self.unavailable = False
+        self.unlisted = 0  # How many sensor lists to refuse, as Klipper does while it starts.
+        self.cancel_fails = False
+        self.heater = CHAMBER
         self.refusal = ""
         self.message = ""
         self.commands = []
@@ -109,14 +128,14 @@ class TestServer(ThreadingHTTPServer):
     def idle(self, state="standby", temperature=23.2):
         self.status = {
             "webhooks": {"state": "ready"},
-            CHAMBER: {"temperature": temperature, "target": 0},
+            self.heater: {"temperature": temperature, "target": 0},
             "print_stats": {"state": state, "filename": "", "total_duration": 0},
         }
 
     def active(self, phase="holding", duration=17, filename=FILENAME):
         self.status = {
             "webhooks": {"state": "ready"},
-            CHAMBER: {"temperature": 78.6, "target": 80},
+            self.heater: {"temperature": 78.6, "target": 80},
             "print_stats": {"state": "printing", "filename": filename, "total_duration": duration},
             STATUS: {"phase": phase, "stage": 2, "stages": 2, "hold_seconds": 30, "hold_started_at": 8},
         }
@@ -135,6 +154,18 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         config = Settings.load(file)
         self.settings = Settings(f"http://127.0.0.1:{self.server.server_port}",
                                  config.chamber_object, config.status_object, config.profiles)
+
+    def use_heater(self, name):
+        self.server.heater = name
+        self.server.idle()
+        self.settings = replace(self.settings, chamber_object=name)
+
+    def wait_until(self, oven, check):
+        deadline = time.monotonic() + 3
+        while not check(view := oven.dashboard()):
+            self.assertLess(time.monotonic(), deadline, view)
+            time.sleep(0.01)
+        return view
 
     def backend(self, controls=False):
         oven = MoonrakerOven(self.settings, controls)
@@ -163,9 +194,40 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         self.assertIsNone(running.reading.hold)
         oven.stop()
         oven.stop()
-        stopped = self.wait_for(oven, "Stopped")
-        self.assertIsNone(stopped.reading.target)
+        # The bench setup reads a plain sensor, so there is no heater for Stop to turn off.
+        self.wait_for(oven, "Heater on")
         self.assertEqual(self.server.commands, [("start", FILENAME), ("stop",)])
+
+    def test_stop_turns_the_heater_off_after_a_cancel_that_leaves_it_on(self):
+        self.use_heater("heater_generic chamber")
+        self.server.active()
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Holding")
+        oven.stop()
+        self.assertIsNone(self.wait_for(oven, "Stopped").reading.target)
+        self.assertEqual(self.server.commands, [("stop",), HEATER_OFF])
+
+    def test_stop_turns_the_heater_off_when_the_cancel_fails(self):
+        self.use_heater("heater_generic chamber")
+        self.server.active()
+        self.server.cancel_fails = True
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Holding")
+        oven.stop()
+        self.wait_until(oven, lambda view: view.reading.target is None)
+        self.assertEqual(self.server.commands, [("stop",), HEATER_OFF])
+        self.assertEqual(oven.command_error, "Stop unconfirmed. Check Mainsail.")
+
+    def test_stop_turns_off_a_heater_set_outside_a_run(self):
+        self.use_heater("heater_generic chamber")
+        self.server.status[self.server.heater]["target"] = 60
+        self.assertFalse(self.wait_for(self.backend(), "Heater on").can_stop)
+        oven = self.backend(controls=True)
+        view = self.wait_for(oven, "Heater on")
+        self.assertEqual((view.can_stop, view.can_start), (True, False))
+        oven.stop()
+        self.wait_until(oven, lambda view: view.reading.target is None and view.can_start)
+        self.assertIn(HEATER_OFF, self.server.commands)
 
     def test_external_job_recovers_after_disconnect_and_new_app(self):
         self.server.active()
@@ -250,9 +312,9 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         oven.hold_sensor = "temperature_sensor missing"
         oven.heat(110, 90)
         deadline = time.monotonic() + 3
-        while "hold sensor is missing" not in oven.dashboard().detail and time.monotonic() < deadline:
+        while "Hold sensor missing" not in oven.dashboard().detail and time.monotonic() < deadline:
             time.sleep(0.01)
-        self.assertIn("hold sensor is missing", oven.dashboard().detail)
+        self.assertIn("Hold sensor missing", oven.dashboard().detail)
         self.assertFalse(self.server.commands)
         while not oven.dashboard().manual and time.monotonic() < deadline:
             time.sleep(0.01)
@@ -261,6 +323,22 @@ class MoonrakerIntegrationTests(unittest.TestCase):
         self.wait_for(oven, "Heating")
         self.assertEqual(self.server.commands, [
             ("script", 'OVEN_MANUAL_HEAT TARGET=110 SECONDS=5400 SENSOR="temperature_sensor salt_bath"')])
+
+    def test_manual_heat_refuses_a_hold_sensor_without_a_reading(self):
+        self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}
+        self.server.status["temperature_sensor salt_bath"] = {"temperature": None}
+        oven = self.backend(controls=True)
+        self.wait_for(oven, "Idle")
+        oven.hold_sensor = "temperature_sensor salt_bath"
+        oven.heat(110, 90)
+        self.wait_until(oven, lambda view: "Hold sensor missing" in view.detail)
+        self.assertFalse(self.server.commands)
+
+    def test_lists_sensors_again_right_after_a_failed_check(self):
+        self.server.status["temperature_sensor salt_bath"] = {"temperature": 22}
+        self.server.unlisted = 2
+        oven = self.backend()
+        self.wait_until(oven, lambda view: "temperature_sensor salt_bath" in [item.key for item in view.sensors])
 
     def test_manual_heat_shows_why_klipper_refused(self):
         self.server.status[MANUAL] = {**LIMITS, "target": 0, "seconds": 0}

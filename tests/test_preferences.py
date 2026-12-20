@@ -25,6 +25,12 @@ class PreferencesTests(unittest.TestCase):
         preferences.save(chosen)
         self.assertEqual(preferences.load(), chosen)
 
+    def test_hold_sensor_is_the_main_sensor_only_when_chosen(self):
+        salt = "temperature_sensor salt"
+        self.assertEqual(Preferences(main_sensor=salt).hold_sensor, "")
+        self.assertEqual(Preferences(main_sensor=salt, hold_from_main=True).hold_sensor, salt)
+        self.assertEqual(Preferences(hold_from_main=True).hold_sensor, "")
+
     def test_keeps_the_rotation_saved_by_the_first_version(self):
         self.write('{"rotate_180": true}')
         self.assertEqual(preferences.load(), Preferences(rotate_180=True))

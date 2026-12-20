@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from alerts import Alerts
 from oven_state import Dashboard, Profile, Reading
@@ -25,6 +26,10 @@ class AlertTests(unittest.TestCase):
 
     def test_opening_the_app_after_a_run_says_nothing(self):
         self.assertEqual(self.feed(state("Complete", 90), state("Complete", 40)), [None, None])
+
+    def test_heat_set_outside_a_run_is_not_a_run(self):
+        tuning = replace(state("Heater on"), can_stop=True)
+        self.assertEqual(self.feed(tuning, state("Complete", 90), state("Complete", 40)), [None] * 3)
 
     def test_lost_connection_is_not_a_finish(self):
         self.assertEqual(self.feed(state("Holding"), state("Disconnected", 100, True), state("Complete", 90)),

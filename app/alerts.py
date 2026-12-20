@@ -17,7 +17,8 @@ class Alerts:
         phase, temperature = state.reading.phase, state.reading.temperature
         if state.stale or temperature is None:
             return None
-        if state.can_stop or phase in RUNNING:
+        # A heater set outside a run can be stopped too, but it never finishes as one.
+        if phase in RUNNING or (state.can_stop and phase != "Heater on"):
             self.running = True
             self.waiting_to_cool = False
             return None

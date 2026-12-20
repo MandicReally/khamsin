@@ -683,7 +683,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.heater_reading.set_label(
             f"{self.heater_title} {degrees(state.reading.temperature, unit)}" if known else "")
         self.heater_reading.set_visible(bool(known))
-        self.oven.hold_sensor = main.key if main and self.preferences.hold_from_main else ""
+        self.oven.hold_sensor = self.preferences.hold_sensor
 
         # The heater is always in the readout panel, as the big number or beside it, so never up here.
         shown = [sensors[key] for key in self.preferences.top_sensors
