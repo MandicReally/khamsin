@@ -4,7 +4,7 @@
   <img src="docs/boot-screen.gif" width="640" alt="Khamsin boot screen: amber sand blows in and settles into the K logo">
 </p>
 
-**Khamsin** (kam-SEEN) is a touchscreen interface for filament drying and annealing ovens that run [Klipper](https://github.com/Klipper3d/klipper). Set a temperature and a time, and it handles the heat, the hold and the shutoff. It's named after a hot, dry desert wind.
+**Khamsin** (kahm-SEEN) is a touchscreen interface for filament drying and annealing ovens that run [Klipper](https://github.com/Klipper3d/klipper). Set a temperature and a time, and it handles the heat, the hold and the shutoff. It's named after a hot, dry desert wind.
 
 > [!WARNING]
 > **This is a beta, tested on one oven with one screen.** Your oven still needs a hardware E-stop and an independent over-temperature cutoff.
