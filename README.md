@@ -1,5 +1,9 @@
 # Khamsin for Klipper
 
+<p align="center">
+  <img src="docs/boot-screen.gif" width="640" alt="Khamsin boot screen: amber sand blows in and settles into the K logo">
+</p>
+
 Khamsin is a Python/GTK 4 touchscreen for a Klipper-controlled filament drying and annealing oven. It can run a local simulator or connect to Moonraker.
 
 ## Install
