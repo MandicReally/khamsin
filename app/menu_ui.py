@@ -104,7 +104,8 @@ class MenuPages:
         grid.set_vexpand(True)
         openers = {"wifi": self.open_wifi, "display": self.open_display, "status": self.open_status,
                    "system": self.open_system}
-        for index, (title, note, name) in enumerate(TILES):
+        tiles = []
+        for title, note, name in TILES:
             content = box(vertical=True, spacing=3)
             content.set_valign(Gtk.Align.CENTER)
             content.append(label(title, "tile-name"))
@@ -114,7 +115,17 @@ class MenuPages:
             opener = openers.get(name, lambda name=name: self.show_page(name))
             tile = button("", lambda _, opener=opener: opener(), "tile")
             tile.set_child(content)
-            grid.attach(tile, index % 2, index // 2, 1, 1)
+            tiles.append(tile)
+
+        def arrange(portrait):
+            # One column on a tall screen, so each tile's note has the full width.
+            columns = 1 if portrait else 2
+            for index, tile in enumerate(tiles):
+                if tile.get_parent() is grid:
+                    grid.remove(tile)
+                grid.attach(tile, index % columns, index // columns, 1, 1)
+
+        self.when_portrait(arrange)
         page.append(grid)
         return page
 
@@ -566,7 +577,7 @@ class MenuPages:
         except display.DisplayError as error:
             self.rotation_note.set_label(str(error))
             return
-        self.fit_screen()
+        # The window refits itself once GTK sees the new screen size, in follow_screen.
         self.show_rotation(rotation)
         saved = self.set_preference(rotation=rotation)
         self.rotation_note.set_label(ROTATION_NOTE if saved else "Rotated, but the choice could not be saved")

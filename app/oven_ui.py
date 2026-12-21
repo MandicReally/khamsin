@@ -68,6 +68,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         self.locked = False
         self.dimmed = False
         self.windowed = options.windowed
+        self.fitted = None
         self.set_default_size(*options.size)
         size = self.fit_screen() or options.size
         self.live = options.moonraker is not None
@@ -122,16 +123,38 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         if not options.windowed:
             self.fullscreen()
 
-    def fit_screen(self):
+    def fit_screen(self, size=None):
         """Size the window to the screen. Without a window manager, nothing else does it after a rotation."""
         if self.windowed:
             return None
-        try:
-            size = display.screen_size()
-        except display.DisplayError:
-            return None
+        if size is None:
+            try:
+                size = display.screen_size()
+            except display.DisplayError:
+                return None
+        # A full-screen window already on screen keeps its old size. Hidden and out of full screen, it takes the new one.
+        shown = self.get_visible()
+        if shown:
+            self.set_visible(False)
+            self.unfullscreen()
         self.set_default_size(*size)
+        if shown:
+            self.set_visible(True)
+            self.fullscreen()
         return size
+
+    def follow_screen(self):
+        """Fit the window again once GTK sees the screen turn. It hears of a rotation a moment after xrandr makes it."""
+        monitors = self.get_display().get_monitors()
+        # A window not yet laid out (0 wide) would not take the new size either.
+        if self.windowed or not self.get_width() or not monitors.get_n_items():
+            return
+        area = monitors.get_item(0).get_geometry()
+        screen = (area.width, area.height)
+        # Once per screen size, so a window that cannot shrink that far is not refitted over and over.
+        if screen != (self.get_width(), self.get_height()) and screen != self.fitted:
+            self.fitted = screen
+            self.fit_screen(screen)
 
     def when_portrait(self, change):
         """Call change(portrait) now, and again whenever the screen turns between portrait and landscape."""
@@ -246,6 +269,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
         heading.set_halign(Gtk.Align.END)
         self.heater_title = self.oven.settings.temperature_label if self.live else "Chamber"
         self.readout_title = label(self.heater_title, "caption")
+        self.readout_title.add_css_class("readout-title")
         self.readout_title.set_ellipsize(Pango.EllipsizeMode.END)
         heading.append(self.readout_title)
         self.stale = label("STALE", "stale")
@@ -640,6 +664,7 @@ class OvenWindow(MenuPages, Gtk.ApplicationWindow):
                 change(portrait)
 
     def refresh(self):
+        self.follow_screen()
         if self.get_width():
             self.set_layout(self.get_width(), self.get_height())
         now = datetime.now()

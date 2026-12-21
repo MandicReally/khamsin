@@ -36,6 +36,9 @@
     text-transform: uppercase;
 }
 
+/* GTK leaves letter spacing out when it measures a label that can shorten with "...", so it cut CHAMBER short. */
+.caption.readout-title { letter-spacing: 0; }
+
 .target { font-size: 62px; }
 .screen button.target-button { padding: 2px 14px; min-width: 132px; }
 .hot { color: @accent; }
